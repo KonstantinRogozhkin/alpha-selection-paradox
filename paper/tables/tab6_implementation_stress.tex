@@ -1,0 +1,36 @@
+\begin{table}[htbp]
+\centering
+\caption{All-In Implementation, Short-Borrow Drag (0--400 bps/yr on Top of 15 bps Meta-Rebalancing), Break-Even Drag, and Conservative Multi-Rule $\mathrm{DSR}^{\ast}$ ($N = 7{,}632$ Trials, Empirical Cross-Sectional $\sigma_{\mathrm{SR}}$)}
+\label{tab:impl_stress}
+\scriptsize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccc}
+\toprule
+Selection Rule & 0 bp/yr & 100 bp/yr & 200 bp/yr & 300 bp/yr & 400 bp/yr & BE Drag & $\mathrm{DSR}^{\ast}_{0}$ & $\mathrm{DSR}^{\ast}_{200}$ \\
+\midrule
+\multicolumn{9}{l}{\textit{ME$>$NYSE20 Multi-Lookback (2B, K=10, $N=7{,}632$, $\sigma_{\mathrm{SR}}=0.281$)}} \\
+\quad Equal-Weight (1/N) & 0.96 & 0.69 & 0.41 & 0.14 & -0.14 & 350 & 0.281 & 0.000 \\
+\quad Naive Pooled Residual & 1.26 & 1.10 & 0.95 & 0.79 & 0.64 & 812 & 0.883 & 0.236 \\
+\quad Naive Pooled Raw & 1.10 & 0.92 & 0.74 & 0.56 & 0.38 & 607 & 0.580 & 0.024 \\
+\quad \textbf{Proposed (Residual Signal)} & 1.51 & 1.32 & 1.12 & 0.93 & 0.73 & 776 & 0.998 & 0.647 \\
+\quad \textbf{Proposed Full Selector} & 1.32 & 1.12 & 0.92 & 0.72 & 0.52 & 657 & 0.934 & 0.186 \\
+\quad \textit{Ledoit--Wolf @ 200 bps/yr (Proposed vs. 1/N)} & \multicolumn{8}{l}{$\Delta\mathrm{SR} = +0.51$ ($p = 0.0104$)} \\
+\addlinespace[3pt]
+\multicolumn{9}{l}{\textit{VW-Force Multi-Lookback (2B, K=10, $N=7{,}632$, $\sigma_{\mathrm{SR}}=0.245$)}} \\
+\quad Equal-Weight (1/N) & 0.90 & 0.59 & 0.27 & -0.04 & -0.36 & 286 & 0.440 & 0.000 \\
+\quad Naive Pooled Residual & 0.95 & 0.82 & 0.69 & 0.56 & 0.43 & 736 & 0.544 & 0.100 \\
+\quad Naive Pooled Raw & 0.95 & 0.82 & 0.69 & 0.56 & 0.43 & 732 & 0.547 & 0.087 \\
+\quad \textbf{Proposed (Residual Signal)} & 0.98 & 0.86 & 0.74 & 0.61 & 0.49 & 797 & 0.613 & 0.144 \\
+\quad \textbf{Proposed Full Selector} & 1.08 & 0.95 & 0.81 & 0.67 & 0.53 & 788 & 0.815 & 0.238 \\
+\quad \textit{Ledoit--Wolf @ 200 bps/yr (Proposed vs. 1/N)} & \multicolumn{8}{l}{$\Delta\mathrm{SR} = +0.54$ ($p = 0.0114$)} \\
+\addlinespace[3pt]
+\multicolumn{9}{l}{\textit{ME$>$NYSE20 Pitch vs. Live (2C Same Univ., K=10, $N=7{,}632$)}} \\
+\quad Equal-Weight (1/N) & 0.74 & 0.49 & 0.24 & -0.01 & -0.26 & 296 & 0.057 & 0.000 \\
+\quad Naive Pooled Residual & 0.69 & 0.47 & 0.25 & 0.03 & -0.19 & 313 & 0.068 & 0.000 \\
+\quad Naive Pooled Raw & 1.16 & 0.84 & 0.51 & 0.19 & -0.13 & 358 & 0.743 & 0.001 \\
+\quad \textbf{Proposed (Residual Signal)} & 0.86 & 0.57 & 0.28 & -0.01 & -0.30 & 297 & 0.193 & 0.000 \\
+\quad \textbf{Proposed Full Selector} & 1.00 & 0.70 & 0.39 & 0.08 & -0.23 & 326 & 0.426 & 0.001 \\
+\quad \textit{Ledoit--Wolf @ 200 bps/yr (Proposed vs. 1/N)} & \multicolumn{8}{l}{$\Delta\mathrm{SR} = +0.15$ ($p = 0.5562$)} \\
+\bottomrule
+\end{tabular}}
+\end{table}

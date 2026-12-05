@@ -1,0 +1,41 @@
+# Python & environments
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Raw downloaded data (reproducible via checksums in PROTOCOL.md)
+data/
+*.parquet
+*.zip
+
+# Large intermediate predictions / experiment artifacts (keep only canonical verified receipts)
+results/*
+!results/.gitkeep
+!results/block0_scorer_parity.json
+!results/block1/
+results/block1/*
+!results/block1/full/
+results/block1/full/*
+!results/block1/full/block1_full_results.json
+!results/block2/
+results/block2/*
+!results/block2/data_manifest.json
+!results/block2/block2_results.json
+
+# LaTeX build artifacts
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.fls
+paper/*.fdb_latexmk
+
+# OS & secrets (never commit credentials or local env)
+.DS_Store
+.env
+.env.*

@@ -1,0 +1,42 @@
+{
+  "captured_at_utc": "2026-12-05T17:44:36.494388+00:00",
+  "data_dir": "data/block2",
+  "files": {
+    "SignalDoc.csv": {
+      "provider": "Open Source Asset Pricing (Chen & Zimmermann, Release 2026.10)",
+      "url": "https://huggingface.co/datasets/OpenSourceAP/CrossSection/resolve/main/SignalDoc.csv",
+      "size_bytes": 183100,
+      "sha256": "0ceb11020c2138c2477b732948beaac2e67ccaad8428753e3a79af2bb5ea0178"
+    },
+    "PredictorLSretWide.parquet": {
+      "provider": "Open Source Asset Pricing (Original Paper Long-Short Returns)",
+      "url": "https://huggingface.co/datasets/OpenSourceAP/CrossSection/resolve/main/Portfolios/Full%20Sets%20OP/PredictorLSretWide.parquet",
+      "size_bytes": 1439671,
+      "sha256": "fc01df25d4383153cb3ae9e0dd730cc34b6d15a5207abeff09f34beda45bca58"
+    },
+    "PredictorAltPorts_LiqScreen_ME_gt_NYSE20pct.parquet": {
+      "provider": "Open Source Asset Pricing (Liquid Screen: ME > NYSE 20th pct)",
+      "url": "https://huggingface.co/datasets/OpenSourceAP/CrossSection/resolve/main/Portfolios/Full%20Sets%20Alt/PredictorAltPorts_LiqScreen_ME_gt_NYSE20pct.parquet",
+      "size_bytes": 18770749,
+      "sha256": "fcd2ae4053d7262868f5531be051ab6039161f7422091651116cf4a6990f3734"
+    },
+    "PredictorAltPorts_LiqScreen_VWforce.parquet": {
+      "provider": "Open Source Asset Pricing (Value-Weighted All Predictors)",
+      "url": "https://huggingface.co/datasets/OpenSourceAP/CrossSection/resolve/main/Portfolios/Full%20Sets%20Alt/PredictorAltPorts_LiqScreen_VWforce.parquet",
+      "size_bytes": 19003921,
+      "sha256": "e64df0fc189f1a4f4ce3ba39fdbba2ee83dfce871c6bf60f5660cbc9222158db"
+    },
+    "F-F_Research_Data_5_Factors_2x3_CSV.zip": {
+      "provider": "Kenneth R. French Data Library (Fama-French 5 Factors)",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_5_Factors_2x3_CSV.zip",
+      "size_bytes": 11971,
+      "sha256": "17d7a575e71d6764a70ddec3f8d887756c0eebf3a60f64d6ba95d2adde3fed26"
+    },
+    "F-F_Momentum_Factor_CSV.zip": {
+      "provider": "Kenneth R. French Data Library (Momentum Factor UMD)",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Momentum_Factor_CSV.zip",
+      "size_bytes": 5603,
+      "sha256": "27ed60e5b2caa9ea334a261cddfa864a9926f6bf45e9677c95dfd835c5abb315"
+    }
+  }
+}

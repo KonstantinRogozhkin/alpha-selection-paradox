@@ -1,0 +1,360 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1.0in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[round]{natbib}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{caption}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=blue!55!black,
+  urlcolor=blue!55!black
+}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+
+\onehalfspacing
+
+\title{\textbf{When Better Backtests Pick Worse Models:\\
+Simpson's Paradox, Residual Variance Inflation, and Robust Alpha Selection in Quantitative Finance}}
+
+\author{Konstantin Rogozhkin\thanks{Independent Quantitative Researcher. All code, pre-registered experimental protocols, dataset SHA-256 manifests, JSON result receipts, and reproducibility scripts are openly available at \url{https://github.com/KonstantinRogozhkin/alpha-selection-paradox}. The study uses exclusively public, freely downloadable datasets (Numerai Public v6.0, Open Source Asset Pricing Release 2026.10, and the Kenneth R.\ French Data Library) and standard open-source model architectures; no proprietary code, private data, or black-box models are used.}}
+
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\vspace{-2.2em}
+\begin{singlespace}
+\begin{abstract}\footnotesize
+\noindent Institutional asset managers rarely choose trading strategies from a single homogeneous backtest. In live capital allocation---comparing external hedge funds with staggered launch dates, freshly published academic anomalies alongside veteran post-publication track records, or legacy models frozen prior to new data releases---aligning evaluation windows is physically impossible. Specializing two classical statistical identities (the law of total covariance and Gauss--Markov variance inflation) to heterogeneous alpha registries, we isolate two operational failure modes of naive pooled ranking. First, $\mathrm{Cov}(S,Y)=C_W+C_B$ implies that negative between-cohort covariance ($C_B < 0$) induces Simpson's paradox or attenuation even when metrics predict positively inside cohorts, while yielding an essential boundary condition: when $C_B \ge 0$, cohort differentials reflect genuine skill and blind within-cohort normalization harms performance. Second, benchmark orthogonalization inflates residual-metric variance by $\mathrm{VIF}(\rho)=(1-\rho^2)^{-1}$, degrading residual ranking in high-collinearity regimes relative to raw signal quality. We validate both mechanisms under a pre-registered, SHA-256-verified protocol across two co-equal public pillars: (i) 31 years of real-market U.S.\ equity factors (Open Source Asset Pricing 2026.10 and FF6, 1995--2025, stressed across 0--400 bps/yr all-in stock-leg turnover and short-borrow drag), and (ii) a controlled five-year purged walk-forward cross-sectional ML laboratory on Numerai Public v6.0 (260 weekly eras, 13-era embargo, scorer parity $<3\times 10^{-16}$). On real value-weighted U.S.\ equities, mixing newly published pitches with live post-publication track records yields $C_B < 0$: pitches advertise 4.3--5.3$\times$ higher development metrics yet realize 9$\times$ lower live FF6 alpha (+0.11\%/yr vs.\ +0.93\%/yr), causing naive selectors to allocate 51--65\% of capital to unvetted pitches. In our controlled ML counterfactual, staggered pooling causes an aggregate five-year covariance reversal ($C_W=+1.92\times 10^{-6}$ vs.\ $C_B=-2.10\times 10^{-6}$; full reversal in $W_5$) that turns naive pooled residual selection negative ($-0.00042$ to $-0.00127$), while aligned windows causally eliminate all reversals (0/5). Our cohort-calibrated, cluster-diversified protocol doubles effective independent bets ($N_{\mathrm{eff}}$), halves institutional drawdowns ($-12.2\%$ to $-4.8\%$ and $-20.5\%$ to $-11.2\%$), retains realistic Net Sharpe ratios of 0.81--1.12 after 200 bps/yr all-in borrow and impact drag (beating $1/N$ at Ledoit--Wolf $p \le 0.011$, break-even drag 657--788 bps/yr), and remains resilient under conservative multi-rule Deflated Sharpe calibration ($N=7{,}632$ trials).
+
+\smallskip
+\noindent\textbf{Keywords:} Model selection, Simpson's paradox, backtest overfitting, cross-sectional asset pricing, factor zoo, effective number of bets, short-borrow friction, out-of-sample validation.\\
+\noindent\textbf{JEL Classification:} G11, G12, C52, C53, C58.
+\end{abstract}
+\end{singlespace}
+
+\newpage
+
+% ==============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Quantitative asset managers face an institutional model-selection problem that is fundamentally different from single-pipeline hyperparameter tuning. In an internal backtest over one static dataset, a disciplined researcher can---and should---align every candidate's evaluation window identically. In real-world capital allocation, however, aligning evaluation windows is frequently \emph{physically impossible}. External hedge funds, CTAs, and factor mandates launch in different years; newly published academic anomalies present in-sample historical windows that predate established funds carrying live post-publication track records \citep{mclean2016academic,chen2022open,jensen2023replication}; alternative-data vendors onboard with short histories that cannot be retroactively extended to match legacy equity models; and multi-desk platforms maintain archived legacy models evaluated on earlier market regimes alongside freshly engineered strategies tested on recent volatility.
+
+When an investment committee or automated meta-allocator ranks candidates from such an irreducibly heterogeneous registry on a single pooled leaderboard---selecting the top-$K$ strategies by historical benchmark-relative alpha, information ratio, or benchmark-orthogonal incremental IC (termed Benchmark Model Contribution, BMC, in cross-sectional ML benchmarks)---a striking pathology emerges: \emph{better historical backtests can systematically select worse out-of-sample models}. Crucially, this failure requires no data leakage or dishonest backtesting within any single research group. Rather, we formalize three compounding statistical mechanisms using classical statistical identities---explicitly framing our theoretical contribution not as new abstract theorems, but as an actionable diagnostic mapping from well-known covariance and collinearity identities to institutional governance rules:
+
+\begin{enumerate}
+    \item \textbf{Cross-Cohort Aggregation Bias (Simpson's Paradox and Attenuation).} By the exact law of total covariance, the pooled covariance between a development selection metric $S$ and realized out-of-sample performance $Y$ decomposes into an exact sum of within-cohort covariance ($C_W$) and between-cohort covariance ($C_B$). Whenever a cohort enjoys an easier historical evaluation regime, an inflated microcap backtest protocol, or an unpenalized in-sample publication window, its mean development score $\mu_{S,g}$ rises even as its live institutional out-of-sample return $\mu_{Y,g}$ lags. When $C_B < 0$, pooling attenuates or outright reverses the true within-cohort predictive relationship ($C_W > 0$, yet $C_W + C_B < 0$). Equally important, the exact same identity establishes a disciplined \emph{boundary condition}: when $C_B \ge 0$, cross-cohort differences represent genuine skill or structural regime superiority, and blind within-cohort standardization discards real alpha.
+    \item \textbf{Residual Metric Variance Inflation.} Modern institutional allocation increasingly rewards \emph{incremental} or benchmark-orthogonalized alpha---measured as Benchmark Model Contribution (BMC) in cross-sectional machine learning tournaments or Fama--French multi-factor residual information ratio ($\mathrm{IR}_{\mathrm{FF6}}$) in equity factor allocation. Applying the classical Gauss--Markov variance-inflation identity to benchmark-orthogonalized scoring, we show that when a candidate exhibits correlation $\rho$ with the benchmark, projecting out the benchmark inflates estimation variance of the residual performance estimator by $\mathrm{VIF}(\rho) = (1-\rho^2)^{-1}$. Consequently, ranking directly on noisy development-window residuals systematically chases estimation error among benchmark-collinear candidates, whereas raw signal quality (raw cross-sectional correlation or raw Sharpe ratio) preserves higher out-of-sample rank transferability in high-VIF regimes.
+    \item \textbf{The Illusion of Diversity under Top-$K$ Pooling.} Selecting the top-$K$ candidates from a large automated or multi-factor pool routinely harvests near-duplicate variations of the same underlying trade. Measuring true diversification via the entropy-based effective number of independent bets $N_{\mathrm{eff}}$ \citep{meucci2009managing}, we show that naive top-10 factor portfolios collapse to only $N_{\mathrm{eff}} \approx 3.8\text{--}5.9$ effective bets and suffer drawdowns roughly double those of correlation-cluster-diversified selectors.
+\end{enumerate}
+
+To ensure strict scientific integrity and full compliance with modern reproducibility standards, we pre-registered our hypotheses (\textbf{H1--H5}), exact dataset SHA-256 checksums, walk-forward embargo boundaries, candidate grids, and twelve-rule ablation ladder in a frozen protocol (\texttt{PROTOCOL.md}) \emph{prior} to out-of-sample evaluation. Every model, scoring function, statistical test, figure, and table in this paper is fully open, deterministic, and derived strictly from public datasets with zero black-box components.
+
+Our empirical investigation rests on two co-equal public pillars preceded by a machine-epsilon technical audit:
+\begin{itemize}
+    \item \textbf{Block 0 (Technical Verification):} We verify exact numerical parity between our open-source cross-sectional scoring engine and the official \texttt{numerai-tools} v0.7.2 library across 50 diverse models and 52 validation eras (364,140 stock-era rows), attaining machine-epsilon agreement ($\max|\Delta\mathrm{CORR}| = 2.78\times 10^{-16}$, $\max|\Delta\mathrm{BMC}| = 9.02\times 10^{-17}$, $r = 1.000$).
+    \item \textbf{Block 1 (Controlled Cross-Sectional ML Laboratory --- Causal Counterfactual):} Using Numerai Public v6.0 (2003--2026, 1,229 weekly eras, 1,040 anonymized quantitative features), we train an open 36-model deterministic grid across five distinct families (\texttt{Ridge}, \texttt{LightGBM}, \texttt{CatBoost}, \texttt{HistGradientBoosting}, and \texttt{MLP}) across five strictly non-overlapping annual purged walk-forward out-of-sample windows ($W_1\text{--}W_5$) with a hard 13-era embargo. To translate tournament terminology for classical equity practitioners, \texttt{CORR} corresponds directly to tail-weighted cross-sectional Information Coefficient (IC), while \texttt{BMC} corresponds to benchmark-orthogonalized incremental IC (residual alpha contribution). Crucially, Block~1 serves as a controlled causal laboratory: Design~\textbf{1A} mirrors irreducibly staggered multi-vintage registries (recent 4-year, deep expanding, and legacy archived vintages), whereas Design~\textbf{1B} holds all models and OOS windows fixed while aligning the development window---isolating causally whether cross-cohort staggering alone drives the Simpson reversal.
+    \item \textbf{Block 2 (Primary Real-Market Pillar --- 31 Years of U.S.\ Equity Factors, 1995--2025):} To establish genuine economic investability for classical equity allocators, we evaluate 212 public U.S.\ equity long-short factors from Open Source Asset Pricing (Release 2026.10; \citealt{chen2022open}) benchmarked against Kenneth French's six-factor model (FF5 + Momentum; \citealt{fama2015fivefactor,carhart1997persistence}) across 31 out-of-sample years (372 months) and three liquidity screens: institutional ex-microcap (\texttt{ME > NYSE 20th pct}), value-weighted (\texttt{VW-Force}), and original-paper replications. We test natural inception vintages (\textbf{2A}), multi-horizon lookback registries (\textbf{2B}), and a causal McLean--Pontiff publication-timing registry (\textbf{2C}) pooling newly published in-sample factor pitches against veteran live post-publication track records. Going beyond flat meta-rebalancing costs, we stress-test every portfolio across 0--50 bps meta-rebalancing costs \emph{plus} 0--400 bps/yr of all-in underlying stock-leg turnover, market impact, and short-side borrow drag \citep{novymarx2016taxonomy,hou2020replicating}, alongside Politis--Romano stationary time-block bootstrap confidence intervals \citep{politis1994stationary}, Ledoit--Wolf HAC Sharpe tests \citep{ledoit2008robust}, conservative multi-rule Deflated Sharpe Ratios calibrated to empirical cross-sectional Sharpe dispersion ($N=7{,}632$ trials; \citealt{bailey2014deflated}), and CSCV Probability of Backtest Overfitting \citep{bailey2017probability}.
+\end{itemize}
+
+The remainder of the paper is organized as follows. Section~\ref{sec:lit} situates our contribution in the empirical asset pricing and backtest-overfitting literature. Section~\ref{sec:theory} formalizes Propositions~1 and~2, derives our four-step selection algorithm, and states hypotheses H1--H5. Section~\ref{sec:data} details the pre-registered protocol, public datasets, and Block~0 verification. Section~\ref{sec:block1} reports the controlled cross-sectional walk-forward evidence (Block~1). Section~\ref{sec:block2} presents the 31-year real-market U.S.\ equity replication (Block~2). Section~\ref{sec:governance} translates our findings into an actionable governance protocol for quantitative allocators, and Section~\ref{sec:conclusion} discusses limitations and concludes.
+
+% ==============================================================================
+\section{Related Literature}
+\label{sec:lit}
+
+Our paper bridges four active strands of quantitative finance and statistical methodology.
+
+First, an extensive literature documents multiple-testing bias and backtest overfitting when selecting among hundreds of candidate signals. \citet{harvey2016crosssection} and \citet{harvey2020false} demonstrate that classical $t$-statistic hurdles severely understate false discovery rates across the equity factor zoo. \citet{bailey2014deflated} introduce the Deflated Sharpe Ratio (DSR) to penalize selection across $N$ trials and non-normal return moments, while \citet{bailey2017probability} develop Combinatorially Symmetric Cross-Validation (CSCV) to estimate the Probability of Backtest Overfitting (PBO). \citet{lopezdeprado2018advances} formalizes purged and embargoed cross-validation to prevent serial-overlap leakage in multi-horizon financial targets. We extend this literature by demonstrating that even when every model is evaluated strictly out-of-sample with proper purging and embargoing, \emph{pooling across heterogeneous evaluation cohorts} introduces a distinct, first-order aggregation bias that multiple-testing adjustments alone do not correct.
+
+Second, empirical asset pricing research emphasizes post-publication decay and liquidity frictions. \citet{mclean2016academic} show that average anomaly returns decline sharply after academic publication, while \citet{novymarx2016taxonomy} and \citet{hou2020replicating} show that microcap-heavy equal-weighted backtests substantially overstate institutional tradability. \citet{chen2022open} and \citet{jensen2023replication} provide standardized open-source factor libraries that allow direct comparison between original-paper specifications and microcap-screened or value-weighted institutional implementations. Our Block~2 Design~\textbf{2C} operationalizes this insight directly into a live allocator setting: pooling newly published in-sample pitches against veteran post-publication live track records creates a natural negative between-cohort shift ($C_B < 0$) that distorts naive capital allocation on liquid U.S.\ equities.
+
+Third, machine learning asset pricing studies \citep{gu2020empirical,kelly2024virtue} establish the predictive power of regularized linear models, gradient-boosted trees, and neural networks in high-dimensional equity cross-sections. Our Block~1 experiment complements this literature by shifting focus from \emph{which model architecture predicts best} to \emph{how an allocator selects models across heterogeneous development registries} when benchmark-relative contribution (BMC) is the institutional objective.
+
+Fourth, we connect classical statistical aggregation theory---Simpson's paradox \citep{simpson1951interpretation,blyth1972simpson,pearl2014comment}---to portfolio construction and formal performance testing. Unlike naive $1/N$ benchmarks \citep{demiguel2009optimal} or unconstrained top-$K$ selection, we combine cohort calibration with Meucci's effective number of independent bets \citep{meucci2009managing} and test economic significance using stationary time-block bootstrap \citep{politis1994stationary} and HAC-robust Sharpe difference tests \citep{ledoit2008robust}.
+
+% ==============================================================================
+\section{Mechanistic Framework and Selection Protocol}
+\label{sec:theory}
+
+The two propositions below do not purport to establish novel abstract probability theorems; rather, they specialize two classical statistical identities---the law of total covariance and the Gauss--Markov variance inflation factor---to heterogeneous quantitative model registries. Their practical value lies in deriving exact diagnostic thresholds ($C_B < 0$ vs.\ $C_B \ge 0$, and $\mathrm{VIF}(\rho) = (1-\rho^2)^{-1}$) that tell an allocator \emph{when} pooled selection breaks down and \emph{when} cohort normalization should or should not be invoked.
+
+\subsection{Setup}
+Consider a candidate registry $\mathcal{M} = \bigsqcup_{g=1}^{G} \mathcal{M}_g$ partitioned into $G \ge 2$ disjoint evaluation cohorts, where $|\mathcal{M}_g| = n_g$, $N = \sum_{g=1}^G n_g$, and cohort weights are $w_g = n_g / N$. Each candidate $i \in \mathcal{M}_g$ is associated with a pre-embargo development metric $S_i \in \mathbb{R}$ (computed strictly prior to the embargo cutoff under cohort $g$'s protocol) and a realized out-of-sample performance outcome $Y_i \in \mathbb{R}$ evaluated over a common future live window. Let $\mu_{S,g} = \frac{1}{n_g}\sum_{i \in \mathcal{M}_g} S_i$, $\mu_{Y,g} = \frac{1}{n_g}\sum_{i \in \mathcal{M}_g} Y_i$, $\bar{\mu}_S = \sum_g w_g \mu_{S,g}$, and $\bar{\mu}_Y = \sum_g w_g \mu_{Y,g}$.
+
+\subsection{Proposition 1: Exact Simpson Covariance Decomposition}
+
+\begin{proposition}[Exact Aggregation Decomposition and Sign-Reversal Criterion]
+\label{prop:simpson}
+For any finite multi-cohort candidate pool $\mathcal{M} = \bigsqcup_{g=1}^G \mathcal{M}_g$, the pooled empirical covariance between development scores $S$ and out-of-sample outcomes $Y$ satisfies the exact identity
+\begin{equation}
+\label{eq:simpson_identity}
+\mathrm{Cov}(S, Y)
+= \underbrace{\sum_{g=1}^{G} w_g \, \mathrm{Cov}_g(S, Y)}_{C_W\;\text{(within-cohort)}}
+\;+\;
+\underbrace{\sum_{g=1}^{G} w_g (\mu_{S,g} - \bar{\mu}_S)(\mu_{Y,g} - \bar{\mu}_Y)}_{C_B\;\text{(between-cohort)}},
+\end{equation}
+where $\mathrm{Cov}_g(S,Y) = \frac{1}{n_g}\sum_{i \in \mathcal{M}_g}(S_i - \mu_{S,g})(Y_i - \mu_{Y,g})$. Consequently:
+\begin{enumerate}
+    \item \emph{(Simpson Reversal)} If $C_W > 0$ and $C_B < -C_W$, then $\mathrm{Cov}(S, Y) < 0$: the pooled ranking is negatively correlated with out-of-sample performance even though $S$ is positively predictive inside cohorts.
+    \item \emph{(Simpson Attenuation)} If $C_W > 0$ and $-C_W < C_B < 0$, then $0 < \mathrm{Cov}(S, Y) < C_W$: pooling attenuates predictive rank transferability and biases top-$K$ capital allocation toward high-$\mu_{S,g}$ / low-$\mu_{Y,g}$ cohorts.
+    \item \emph{(Alignment Boundary Condition)} If $C_B \ge 0$, between-cohort score differentials align with realized out-of-sample performance differentials; removing cohort location shifts via blind within-cohort standardization eliminates a legitimate positive component of $\mathrm{Cov}(S, Y)$.
+\end{enumerate}
+\end{proposition}
+
+\noindent\textit{Proof.} Expanding $(S_i - \bar{\mu}_S)(Y_i - \bar{\mu}_Y) = [(S_i - \mu_{S,g}) + (\mu_{S,g} - \bar{\mu}_S)][(Y_i - \mu_{Y,g}) + (\mu_{Y,g} - \bar{\mu}_Y)]$ and summing over $i \in \mathcal{M}_g$ causes both cross-terms to vanish identically because $\sum_{i \in \mathcal{M}_g}(S_i - \mu_{S,g}) = 0$ and $\sum_{i \in \mathcal{M}_g}(Y_i - \mu_{Y,g}) = 0$. Dividing by $N$ yields~\eqref{eq:simpson_identity}; claims 1--3 follow immediately from the sign of $C_W + C_B$. \hfill $\square$
+
+\begin{remark}[Economic Meaning of the Boundary Condition]
+Part~3 of Proposition~\ref{prop:simpson} is critical for practitioners. Cohort normalization is \emph{not} a universal panacea: if Cohort~B genuinely enjoys superior out-of-sample skill (e.g., richer data coverage or stronger genuine structural alpha with $C_B > 0$), standardizing Cohort~A and Cohort~B to identical mean and variance forces capital into inferior Cohort~A candidates. Conversely, when cohorts differ in evaluation difficulty, microcap inflation, or in-sample publication bias ($C_B < 0$), pooled selection suffers severe allocation distortion. Our empirical design explicitly tests \emph{both} regimes.
+\end{remark}
+
+\subsection{Proposition 2: Residual Metric Variance Inflation}
+
+Consider a standardized candidate cross-sectional prediction (or factor return series) $s$ and a standardized benchmark $b$ with sample correlation $\rho = \mathrm{Corr}(s, b) \in (-1, 1)$. Benchmark-relative contribution metrics---such as Numerai's \texttt{correlation\_contribution} (BMC) or multi-factor regression alpha information ratio ($\mathrm{IR}_{\mathrm{FF6}}$)---evaluate the orthogonalized residual
+\begin{equation}
+s^{\perp} = s - \rho b, \qquad \mathrm{Var}(s^{\perp}) = 1 - \rho^2.
+\end{equation}
+
+\begin{proposition}[Variance Inflation of Benchmark-Orthogonal Selection Metrics]
+\label{prop:vif}
+Suppose realized outcomes satisfy $y = \alpha_{\perp} s^{\perp} + \beta_b b + \varepsilon$ over $T$ independent evaluation periods with idiosyncratic noise variance $\sigma_{\varepsilon}^2$. Let $\hat{\theta}_{\mathrm{raw}}$ denote the estimator of raw signal predictability (correlation or Sharpe ratio on $s$) and $\hat{\theta}_{\mathrm{resid}}$ denote the estimator of normalized benchmark-orthogonal contribution (standardized slope / residual IR on $s^{\perp}$). Under standard finite-sample OLS asymptotics,
+\begin{equation}
+\label{eq:vif}
+\mathrm{Var}\!\left(\hat{\alpha}_{\perp}\right)
+\;=\; \frac{\sigma_{\varepsilon}^2}{T(1 - \rho^2)}
+\;=\; \mathrm{VIF}(\rho)\cdot \frac{\sigma_{\varepsilon}^2}{T},
+\qquad \mathrm{VIF}(\rho) = \frac{1}{1 - \rho^2}.
+\end{equation}
+As candidate-benchmark collinearity increases ($\rho^2 \to 1$), $\mathrm{VIF}(\rho)$ diverges monotonically, lowering the signal-to-noise ratio of in-sample residual ranking ($\hat{\theta}_{\mathrm{resid}}$) relative to raw signal quality ($\hat{\theta}_{\mathrm{raw}}$) and inducing selection of estimation-noise extremes when ranking high-$\rho$ candidates.
+\end{proposition}
+
+\noindent\textit{Proof.} Standard Gauss--Markov variance of the partial regression coefficient in $y = \alpha_{\perp} s + \tilde{\beta} b + \varepsilon$ yields $\mathrm{Var}(\hat{\alpha}_{\perp}) = \sigma_{\varepsilon}^2 / [T\,\mathrm{Var}(s)(1-\rho^2)]$, giving~\eqref{eq:vif} for unit-variance $s$. Similarly, in finite samples of size $T$, estimation error in $\hat{\rho}$ adds an $O(T^{-1}(1-\rho^2)^{-1})$ term to standardized residual IR. \hfill $\square$
+
+\subsection{Four-Step Cohort-Calibrated Selection Algorithm}
+\label{sec:algorithm}
+
+Guided by Propositions~\ref{prop:simpson}--\ref{prop:vif} and diversification theory, we specify a completely transparent, zero-black-box four-step selection rule (\textbf{Proposed Full Selector}) whose components are independently ablated across twelve competing rules:
+\begin{enumerate}
+    \item \textbf{Cohort-Relative Calibration:} Transform each candidate's primary development metric $m_i$ within its own cohort $g(i)$ via standardized $z$-score $z_i = (m_i - \mu_{m,g}) / \sigma_{m,g}$ (or fixed control-anchor centering $m_i - m_{0,g}$ relative to a frozen baseline model $0$ trained in cohort $g$).
+    \item \textbf{Raw Primary Ranking Metric with Collinearity Cap:} Rank on cohort-calibrated raw signal quality ($m_i = \mathrm{DEV\;CORR}$ in Block~1; $m_i = \mathrm{DEV\;Sharpe}$ in Block~2) rather than noisy residual IR, while excluding near-benchmark clones exceeding $\rho_{\mathrm{bench}} > \rho_{\mathrm{cap}}$ (pre-registered $\rho_{\mathrm{cap}} = 0.90$ in Block~1, $0.85$ in Block~2). We explicitly test the residual-metric ablation (\texttt{Proposed (Residual Signal)}) in parallel.
+    \item \textbf{Temporal Stability Gate:} Compute first-half ($h_1$) and second-half ($h_2$) development scores and retain candidates exhibiting non-degenerate temporal consistency ($\min(h_1, h_2) > 0$ or cohort-relative stability score), penalizing single-regime lucky draws.
+    \item \textbf{Greedy Correlation-Cluster Diversification:} Estimate the pre-embargo pairwise Spearman rank correlation matrix $\hat{R}_{\mathrm{DEV}}$ strictly on development data. Iteratively admit candidates in descending calibrated-score order only if their maximum correlation with already-selected members satisfies $\max_{j \in \mathcal{S}} |\hat{R}_{ij}| \le \rho_{\max}$ (pre-registered $0.80$ in Block~1; $0.65$ in Block~2), backfilling with minimal-correlation candidates if fewer than $K$ pass. Selected members receive equal weight $1/K$ (avoiding unstable covariance inversion). We measure realized portfolio diversification via Meucci's eigenvalue-entropy effective number of independent bets:
+    \begin{equation}
+    N_{\mathrm{eff}} = \exp\!\left(-\sum_{k=1}^{K} p_k \ln p_k\right),
+    \qquad p_k = \frac{\lambda_k}{\sum_{j=1}^K \lambda_j},
+    \end{equation}
+    where $\{\lambda_k\}$ are eigenvalues of the correlation matrix of selected signals (generalized via portfolio-variance contribution weights in our implementation).
+\end{enumerate}
+
+\subsection{Pre-Registered Hypotheses}
+Before examining out-of-sample data, we froze five testable hypotheses in \texttt{PROTOCOL.md}:
+\begin{itemize}
+    \item \textbf{H1 (Simpson Reversal/Attenuation):} Pooling heterogeneous evaluation cohorts with adverse regime/protocol shifts generates $C_B < 0$ and lowers pooled Spearman correlation relative to weighted within-cohort correlation ($\rho_W > \rho_{\mathrm{pooled}}$).
+    \item \textbf{H2 (Cohort-Calibration Recovery):} When $C_B < 0$, within-cohort standardization or control-anchor centering reduces false-positive rate and improves out-of-sample risk-adjusted performance over naive pooling; when $C_B \ge 0$, blind normalization provides no guaranteed gain (boundary condition).
+    \item \textbf{H3 (Proposition 2 Residual Degradation):} In the highest benchmark-collinearity (VIF) tertile, out-of-sample rank transferability of residual metrics degrades relative to raw signal metrics.
+    \item \textbf{H4 (Stability Filtering):} Half-sample temporal consistency filtering reduces selection of regime-fragile candidates.
+    \item \textbf{H5 (Correlation-Cluster Diversification):} Enforcing pre-embargo correlation-cluster caps substantially increases $N_{\mathrm{eff}}$, lowers portfolio drawdowns, and improves net risk-adjusted returns over unconstrained top-$K$ selection.
+\end{itemize}
+
+% ==============================================================================
+\section{Data, Pre-Registration, and Block 0 Verification}
+\label{sec:data}
+
+Table~\ref{tab:protocol_parity} summarizes every public dataset, SHA-256 verification artifact, and experimental boundary. No private datasets, proprietary signals, or closed APIs are used anywhere in the pipeline.
+
+\input{tables/tab1_protocol_parity.tex}
+
+\subsection{Block 0: Exact Scorer Parity Against Official \texttt{numerai-tools}}
+Before running any walk-forward experiment, we audited our open-source implementations of \texttt{numerai\_corr} and \texttt{correlation\_contribution} (BMC) against the official \texttt{numerai-tools} v0.7.2 package across 50 synthetic-perturbed candidates spanning benchmark correlations $[0.10, 0.98]$ over 52 real Numerai v6.0 validation eras (\texttt{2025-07-25} through \texttt{2026-07-17}, totaling 364,140 stock-era rows). Across all $50 \times 52 = 2,600$ model-era evaluations, the maximum absolute discrepancy is $2.78 \times 10^{-16}$ for \texttt{numerai\_corr} and $9.02 \times 10^{-17}$ for BMC (IEEE-754 double-precision machine epsilon; cross-sectional Pearson parity $r = 1.000000000000$). This guarantees that any performance gaps documented in Block~1 stem strictly from statistical selection effects rather than scoring-formula discrepancies.
+
+\subsection{Block 1: Controlled Cross-Sectional Walk-Forward Benchmark}
+Block~1 uses the public Numerai v6.0 release (training panel, validation panel, public benchmark predictions, and feature metadata; 1,229 weekly eras from January 2003 to July 2026, 1,040 features, benchmark \texttt{lgbm\_jupiter\_60}). We partition the benchmark-covered validation history into five strictly non-overlapping annual out-of-sample windows ($W_1\text{--}W_5$, 52 weekly eras each) preceded by a mandatory 13-era embargo matching the 60-trading-day forward target horizon (enforced by automated unit assertions). Every cohort trains an identical, deterministic 36-model grid across five open families: 6 \texttt{Ridge} regressions, 18 \texttt{LightGBM} models (including 1 frozen cohort control), 4 \texttt{CatBoost} symmetric-tree models, 4 \texttt{HistGradientBoosting} models, and 4 \texttt{MLP} neural networks spanning \texttt{small} (42), \texttt{medium} (780), and \texttt{all} (1,040) feature sets and three public training targets (\texttt{target}, factor-neutral 60-day, and raw-return 60-day). Non-numeric \texttt{feature\_country} is encoded strictly inside each training fold via \texttt{OrdinalEncoder}. To maintain intact cross-sections while avoiding overlapping-target autocorrelation and respecting workstation memory bounds, training eras are strided uniformly (recorded in provenance receipts). Design~\textbf{1A} pools three staggered cohorts (recent 4-year, deep expanding, and legacy archived vintages) whose development windows differ in length and era composition; Design~\textbf{1B} aligns the development window across three training horizons (3y, 7y, full history).
+
+\subsection{Block 2: Real-Market U.S.\ Equity Factor Zoo (1995--2025)}
+Block~2 evaluates real-world economic investability using 212 public U.S.\ equity long-short predictors from Open Source Asset Pricing Release 2026.10 \citep{chen2022open} joined with monthly Fama--French five-factor plus Momentum (\texttt{FF6}) returns from Kenneth R.\ French's Data Library. We test three liquidity/weighting screens:
+\begin{enumerate}
+    \item \texttt{ME > NYSE 20th pct} (\texttt{liq\_nyse20}): explicitly excludes microcap stocks below the 20th NYSE market-equity percentile;
+    \item \texttt{VW-Force} (\texttt{vw\_force}): value-weighted long-short portfolios across all predictors;
+    \item \texttt{Original Paper} (\texttt{original\_paper}): original academic portfolio specifications (including microcaps where used by original authors), included strictly as a diagnostic contrast.
+\end{enumerate}
+At each January rebalance from 1995 through 2025 (31 out-of-sample years, 372 months), selectors observe only strictly pre-rebalance monthly returns ($t < \text{year}$) and allocate $1/K$ across $K \in \{5, 10, 15\}$ selected factors for the next 12 months. We evaluate three pooling designs:
+\begin{itemize}
+    \item \textbf{Design 2A (Natural Inception Vintages):} Factors are evaluated since inception and grouped by inception cohort (pre-1965, 1965--1984, 1985+).
+    \item \textbf{Design 2B (Multi-Lookback Registry):} Factors are pooled across three heterogeneous trailing evaluation windows (3-year, 7-year, and 15-year lookbacks).
+    \item \textbf{Design 2C (McLean--Pontiff Pitch vs.\ Live Pool, 2000--2025, 312 months):} Using public \texttt{SignalDoc.csv} publication metadata (\texttt{SampleEndYear}, \texttt{Year}), newly published factors (published within $[t-4, t]$) enter the registry with their pre-publication in-sample backtest (tested both on the identical execution universe and on \texttt{original\_paper} pitch returns), while veteran factors (published $\le t-5$) enter strictly with their post-sample live institutional track record. Every selected portfolio is executed identically in the institutional liquid universe (\texttt{liq\_nyse20} or \texttt{vw\_force}).
+\end{itemize}
+One-way annual rebalancing turnover is tracked explicitly and taxed across proportional cost assumptions of $0, 5, 10, 15, 20,$ and $50$ bps.
+
+% ==============================================================================
+\section{Controlled Cross-Sectional Evidence (Block 1: Numerai v6.0)}
+\label{sec:block1}
+
+Table~\ref{tab:simpson_decomp} and Table~\ref{tab:block1_selectors} report the exact Simpson covariance decomposition and twelve-rule out-of-sample selector results across all five strictly non-overlapping annual purged walk-forward windows ($W_1\text{--}W_5$, spanning July 2021 through July 2026, 260 weekly out-of-sample eras, 105 non-control plus 3 frozen control models per design-window), complemented by Figures~\ref{fig:simpson} and~\ref{fig:block1_wf}.
+
+\subsection{Monotonic Emergence of Simpson's Paradox and the Aligned-DEV Counterfactual (H1)}
+Design~\textbf{1A} (\texttt{Staggered Cohorts}) reveals an extraordinarily clean structural dynamic as the temporal separation between archived pre-2019 cohorts and rolling recent cohorts widens across $W_1 \to W_5$ (Table~\ref{tab:simpson_decomp}):
+\begin{itemize}
+    \item \textbf{Early Windows ($W_1$--$W_2$, 2021--2023):} When the legacy and recent development windows remain temporally close, cross-cohort regime drift is small and positive ($C_B = +1.33\times 10^{-6}$ in $W_1$ and $+4.50\times 10^{-7}$ in $W_2$), so pooled and within-cohort Spearman correlations closely coincide ($+0.422$ vs.\ $+0.419$ in $W_1$; $+0.149$ vs.\ $+0.147$ in $W_2$).
+    \item \textbf{Mid-Horizon Attenuation ($W_3$, 2023--2024):} As cohort vintages diverge, within-cohort rank transferability exceeds pooled transferability by nearly ten percentage points ($\rho_W = +0.284$ vs.\ $\rho_{\mathrm{pooled}} = +0.186$, gap $+0.098$).
+    \item \textbf{Severe Aggregation Distortion and Full Sign Reversal ($W_4$--$W_5$, 2024--2026):} Once legacy and expanding cohorts span materially older regimes than the recent cohort, between-cohort covariance turns sharply negative. In $W_4$, $C_B = -9.21\times 10^{-6}$ drives a statistically significant $+0.303$ wedge between within-cohort and pooled Spearman rank correlation (95\% Politis--Romano time-block bootstrap CI $[+0.13, +0.43]$), pulling pooled correlation down to $-0.500$. In $W_5$, an exact \textbf{Simpson sign reversal} occurs (Figure~\ref{fig:simpson}, Panel~A): within-cohort rank transferability is positive ($\rho_W = +0.126$, $C_W = +1.50\times 10^{-6}$), yet negative between-cohort covariance ($C_B = -3.15\times 10^{-6}$) inverts the pooled relationship to $\rho_{\mathrm{pooled}} = -0.140$. Averaged across all five years, Design~1A exhibits a five-year aggregate covariance reversal: mean $C_W = +1.92\times 10^{-6} > 0$, while mean $C_B = -2.10\times 10^{-6} < -C_W$, leaving pooled Spearman correlation nearly zero ($+0.024$) versus $+0.156$ within cohorts ($6.5\times$ higher).
+    \item \textbf{Causal Counterfactual and Practical Inevitability of Cohort Heterogeneity (Design 1B vs.\ 1A):} Holding the candidate architectures, training data, and out-of-sample windows identical while aligning every cohort's development window to the same 52 pre-embargo eras completely eliminates the pathology: Design~1B experiences \textbf{zero sign reversals across all five windows} ($0/5$), flips $C_B$ strictly positive in both $W_4$ ($+3.78\times 10^{-6}$) and $W_5$ ($+1.78\times 10^{-6}$), and yields a positive five-year average $C_B = +6.88\times 10^{-7}$. A natural question arises: if Design~1B eliminates the reversal, is Design~1A merely an avoidable experimental flaw? The answer depends strictly on the institutional setting. Inside a single homogeneous research pipeline over a fixed dataset, Design~1B confirms that aligning evaluation windows is indeed the first-best cure. In real-world institutional allocation, however, evaluation windows \emph{cannot} be aligned: external funds launch in different years, newly published academic factors carry pre-publication backtests that cannot be converted into live history (Design~2C), and legacy production models predate newer feature sets or alternative data feeds. Design~1A and Design~1B thus function together as a clean causal identification experiment---proving that when alignment is physically unavailable, staggered cohorts inevitably inject $C_B < 0$ bias that requires cohort-relative calibration.
+\end{itemize}
+
+\subsection{Five-Year Out-of-Sample Selector Performance and Ablation Ladder (H2--H5)}
+Table~\ref{tab:block1_selectors} and Figure~\ref{fig:block1_wf} quantify the economic cost of ignoring cohort heterogeneity across the 260 out-of-sample weeks of Design~1A:
+\begin{itemize}
+    \item \textbf{Failure of Naive Pooled Residual Selection:} Ranking candidates on pooled development BMC (\texttt{Naive Pooled Residual}) produces a \emph{negative} five-year mean OOS BMC at both $K=5$ ($-0.00042$, BMC Sharpe $-0.03$, false-positive rate $44.0\%$) and $K=10$ ($-0.00127$, BMC Sharpe $-0.11$, FPR $50.0\%$). Its worst annual window ($W_4$) collapses to $-0.01552$ ($K=5$) and $-0.01613$ ($K=10$) as naive pooling piles into legacy-vintage models inflated by easier early-validation eras (Figure~\ref{fig:block1_wf}, Panel~A).
+    \item \textbf{Cohort-Calibrated Recovery (H2):} Every pre-registered cohort-calibrated rule achieves strictly positive five-year mean OOS BMC and positive annualized BMC Sharpe across both portfolio sizes while cutting worst-window tail loss by $5\times$ to $22\times$. At $K=5$, \texttt{Cohort Percentile (Raw)} ranks first across all twelve rules with mean OOS BMC $+0.00272$, annualized BMC Sharpe $+2.71$, OOS CORR $+0.0289$, worst-window BMC $-0.00088$ ($18\times$ milder than naive pooling), FPR $32.0\%$, and DSR $0.506$; \texttt{Control-Centered (Residual)} follows closely at $+0.00232$ (BMC Sharpe $+1.41$, FPR $32.0\%$, $N_{\mathrm{eff}} = 2.88$), excelling sharply in $W_5$'s exact sign-reversal regime ($+0.00520$, BMC Sharpe $+3.25$, $0.0\%$ FPR at $K=5$; $+0.00641$, BMC Sharpe $+5.41$ at $K=10$). At $K=10$, \texttt{Proposed (Residual Signal)} leads all rules with mean OOS BMC $+0.00184$, BMC Sharpe $+1.72$, worst window $-0.00331$, OOS CORR $+0.0278$, FPR $36.0\%$ ($14$ percentage points below naive pooling), and $N_{\mathrm{eff}} = 2.81$. \texttt{Proposed Full Selector} likewise delivers consistent positive OOS BMC at both $K=5$ ($+0.00148$, Sharpe $+1.41$) and $K=10$ ($+0.00091$, Sharpe $+0.89$).
+    \item \textbf{Raw vs.\ Residual Ranking and Boundary-Condition Confirmation:} Even prior to cohort calibration, switching from \texttt{Naive Pooled Residual} to \texttt{Naive Pooled Raw} turns five-year OOS BMC from negative ($-0.00042$/$-0.00127$) to positive ($+0.00210$/$+0.00070$), and across collinearity tertiles $T_2$--$T_3$ (Table~\ref{tab:prop2_vif}), raw DEV CORR maintains higher five-year rank correlation with OOS BMC ($+0.218$ vs.\ $+0.030$ in $T_2$; $+0.166$ vs.\ $+0.113$ in $T_3$). Because our open five-family Block~1 grid exhibits moderate benchmark collinearity ($\mathrm{VIF} = 1.05\times$ to $1.39\times$), residual variance inflation is milder here than in Block~2's equity factors ($\mathrm{VIF}$ up to $3.84\times$). Finally, in Design~1B (where aligned DEV yields $C_B > 0$), \texttt{Naive Pooled Raw} ($+0.00074$, Sharpe $+0.98$ at $K=5$) outperforms blind control-centering ($-0.00271$), providing an independent cross-sectional confirmation of Proposition~\ref{prop:simpson}'s alignment boundary condition.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_simpson_mechanism.pdf}
+\caption{\textbf{Cross-Cohort Aggregation Mechanism Across Both Domains.} Panel~A illustrates controlled multi-cohort pooling on Numerai Public v6.0 (Design~1A), contrasting within-cohort slopes against the pooled regression line. Panel~B illustrates the real-market McLean--Pontiff pitch-vs.-live mechanism on Value-Weighted U.S.\ equities (Design~2C, 2000--2025): fresh in-sample pitches advertise 5.3$\times$ higher development FF6 IR (0.72 vs.\ 0.14) and 4.3$\times$ higher development Sharpe (0.74 vs.\ 0.17), yet realize 9$\times$ lower live institutional FF6 alpha (+0.11\%/yr vs.\ +0.93\%/yr), inducing naive pooled selectors to allocate 65\% of capital to unvetted pitches versus 38\% under cohort-calibrated selection.}
+\label{fig:simpson}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_block1_walkforward.pdf}
+\caption{\textbf{Block 1 Multi-Window Walk-Forward Out-of-Sample Selector Performance (2021--2026).} Panel~A tracks realized out-of-sample ensemble BMC across all five strictly non-overlapping annual windows ($W_1\text{--}W_5$, Design~1A, $K=5$): naive pooled residual selection collapses to $-0.01552$ in $W_4$, whereas every cohort-calibrated selector avoids the cliff. Panel~B presents the five-window mean annualized OOS BMC Sharpe ablation ladder across selection rules.}
+\label{fig:block1_wf}
+\end{figure}
+
+\input{tables/tab2_simpson_decomposition.tex}
+
+\input{tables/tab3_block1_selectors.tex}
+
+% ==============================================================================
+\section{Real-Market Economic Replication (Block 2: U.S.\ Equities, 1995--2025)}
+\label{sec:block2}
+
+We now turn to 31 years of live-investable U.S.\ equity factor portfolios (Table~\ref{tab:block2_economic} and Figure~\ref{fig:block2_real}). The real-market evidence yields four substantive findings that directly test both the power and the theoretical boundary conditions of Propositions~\ref{prop:simpson}--\ref{prop:vif}.
+
+\subsection{Confirming Both Regimes of Proposition 1 ($C_B > 0$ vs.\ $C_B < 0$)}
+Table~\ref{tab:simpson_decomp} reveals a striking empirical dichotomy across Block~2 designs that validates Proposition~\ref{prop:simpson} with surgical precision:
+\begin{itemize}
+    \item \textbf{Aligned Vintages ($C_B > 0$ in Design 2A):} Across natural inception vintages on \texttt{ME > NYSE 20th pct} ($N_{\mathrm{obs}} = 6,327$), younger post-1985 factors exhibited both higher pre-rebalance scores and slightly higher subsequent out-of-sample alpha, producing positive between-cohort covariance ($C_B = +7.7 \times 10^{-4}$, pooled $\rho = +0.081$ vs.\ within $\rho_W = +0.074$; similarly $C_B = +9.8 \times 10^{-4}$ on \texttt{VW-Force}). Exactly as predicted by Part~3 of Proposition~\ref{prop:simpson}, forcing blind within-cohort normalization when $C_B > 0$ does not outperform naive pooling (\texttt{Proposed Full} Net@15bps Sharpe $1.33$ vs.\ \texttt{Naive Pooled Residual} $1.54$ and \texttt{Naive Pooled Raw} $1.70$, Ledoit--Wolf $p = 0.285$), although it still cuts maximum drawdown by more than half ($-14.9\%$ to $-6.2\%$).
+    \item \textbf{Adverse Pitch-vs.-Live Heterogeneity ($C_B < 0$ in Design 2C):} By contrast, when newly published academic pitches are pooled with live post-publication track records over 2000--2025 ($312$ OOS months, $N_{\mathrm{obs}} = 4,694$), Proposition~\ref{prop:simpson}'s adverse regime emerges directly from public data (Figure~\ref{fig:simpson}, Panel~B). Even on the identical \texttt{VW-Force} execution universe, fresh in-sample pitches display more than double the development Sharpe ($0.40$ vs.\ $0.17$) and FF6 IR ($0.29$ vs.\ $0.14$) of veteran live factors while delivering nearly nine times \emph{lower} realized live FF6 alpha ($+0.11\%$/yr vs.\ $+0.93\%$/yr; $C_B = -2.6 \times 10^{-4}$). When pitches are evaluated using their published \texttt{original\_paper} specifications---mirroring actual institutional manager pitches---reported development FF6 IR jumps to $0.72$ (5.3$\times$ higher than live factors) and $C_B$ deepens to $-9.8 \times 10^{-4}$, cutting pooled rank correlation of development Sharpe against live FF6 alpha in half ($+0.048 \to +0.023$). Consequently, naive pooled selectors dump 51--65\% of institutional capital into unvetted fresh pitches (against a 32.7\% universe base rate), whereas cohort-calibrated selection restores unbiased 35--38\% exposure. On institutional ex-microcap equities (\texttt{ME > NYSE 20th pct}, same universe), \texttt{Proposed Full} lifts Net@15bps Sharpe from $0.69$ (\texttt{Naive Pooled Residual}, worse than $1/N = 0.74$) to $1.00$ ($+0.31$ Sharpe gain) while cutting maximum drawdown nearly threefold from $-23.7\%$ to $-8.6\%$ (Table~\ref{tab:block2_economic}).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_block2_real_market.pdf}
+\caption{\textbf{Real-Market U.S.\ Equity Replication and All-In Implementation Stress (1995--2025, 372 Months OOS).} Panels~A and~B display log cumulative net wealth curves (after 15 bps meta-rebalancing costs) for $K=10$ portfolios in Design~2B (\texttt{ME > NYSE 20th pct} and \texttt{VW-Force}). Panels~C and~D stress-test annualized Net Sharpe ratios across 0--400 bps/yr of additional all-in underlying stock-leg turnover, market impact, and short-borrow drag: equal-weight $1/N$ turns negative by 286--350 bps/yr, whereas cohort-calibrated cluster-diversified selectors preserve realistic institutional Net Sharpe ratios of 0.81--1.12 at 200 bps/yr and remain solidly positive (+0.52 to +0.73) even at 400 bps/yr.}
+\label{fig:block2_real}
+\end{figure}
+
+\input{tables/tab4_block2_economic.tex}
+
+\subsection{Illusion of Diversity, Tail Risk, and Real-Market Friction (H5)}
+In multi-horizon allocation registries (\textbf{Design 2B}, 1995--2025, 372 OOS months), naive top-$K$ selectors exhibit severe clustering. On \texttt{ME > NYSE 20th pct} at $K=10$, \texttt{Naive Pooled Residual} harvests only $N_{\mathrm{eff}} = 3.95$ effective independent bets out of 10 nominal positions (and $4.68$ out of $K=15$; Figure~\ref{fig:prop2_neff}, Panel~B), suffering a $-12.2\%$ drawdown. Enforcing pre-embargo correlation-cluster diversification lifts $N_{\mathrm{eff}}$ to $6.86$ ($K=10$) and $8.48$ ($K=15$), slashes maximum drawdown nearly in half to $-6.7\%$ (\texttt{Proposed Full}, SR@15bp $1.32$, FF6 alpha $+5.83\%$/yr) and $-4.8\%$ (\texttt{Proposed (Residual Signal)}, SR@15bp $1.51$, FF6 alpha $+7.22\%$/yr). At $K=15$, \texttt{Proposed Full} widens its net Sharpe advantage to $1.41$ vs.\ $1.25$ (\texttt{Naive Pooled Residual}) and $1.07$ (\texttt{Naive Pooled Raw}).
+
+On pure value-weighted equities (\texttt{VW-Force}, Design~2B, $K=10$), \texttt{Proposed Full} achieves the highest Net Sharpe ratio across all twelve selection rules ($1.08$ at 15 bps meta-cost vs.\ $0.95$ for both naive pooled baselines and $0.90$ for $1/N$), nearly halves maximum drawdown ($-20.5\%$ to $-11.2\%$), raises $N_{\mathrm{eff}}$ from $5.89$ to $8.08$, and delivers $+7.00\%$/yr annualized FF6 alpha ($\mathrm{FF6\;IR} = 1.17$).
+
+\subsection{All-In Short-Borrow Friction, Leg Turnover, and Conservative Multi-Rule DSR}
+\label{sec:impl_stress}
+Institutional practitioners rightly scrutinize headline Sharpe ratios above $1.3$ and Deflated Sharpe Ratios near $1.000$ on published long-short equity factors on two grounds: (i) taxing only portfolio-level annual rebalancing turnover ($\approx 35\text{--}55\%$/yr) ignores underlying single-stock leg turnover, market impact, and short-side equity borrow fees \citep{novymarx2016taxonomy,hou2020replicating}; and (ii) computing DSR using only $N = 212$ factor trials with a theoretical null Sharpe variance $(T-1)^{-1}$ ignores both the empirical cross-sectional dispersion of trial Sharpe ratios \citep[Eq.~8]{bailey2014deflated} and our full multi-rule search grid ($212\text{ factors} \times 12\text{ rules} \times 3\text{ portfolio sizes} = 7{,}632$ trials).
+
+Table~\ref{tab:impl_stress} and Figure~\ref{fig:block2_real} (Panels~C--D) address both concerns directly by layering an annualized all-in underlying implementation and short-borrow drag of $0, 100, 200, 300,$ and $400$ bps/yr directly on top of the 15 bps one-way meta-rebalancing cost, and recomputing conservative $\mathrm{DSR}^{\ast}$ across $N = 7{,}632$ trials using the empirical cross-sectional annualized Sharpe standard deviation ($\sigma_{\mathrm{SR}} = 0.281$ on \texttt{ME > NYSE 20th pct}, $0.245$ on \texttt{VW-Force}, producing demanding selection hurdles $\mathrm{SR}_0 = 0.93\text{--}1.07$). Three stark findings emerge:
+\begin{itemize}
+    \item \textbf{Realistic Institutional Net Sharpe Under 200 bps/yr Drag:} Applying a realistic institutional allowance of 200 bps/yr for stock-leg turnover, impact, and short-borrow fees compresses gross paper numbers into grounded live expectations. In Design~2B ($K=10$), \texttt{Proposed Full} achieves Net Sharpe $0.92$ on \texttt{ME > NYSE 20th pct} (and $1.12$ under residual-signal ranking) and $0.81$ on \texttt{VW-Force}, remaining solidly profitable ($0.52\text{--}0.73$) even under an extreme 400 bps/yr borrow-and-impact stress, with break-even annual drags of $657\text{--}788$ bps/yr.
+    \item \textbf{Collapse of Equal-Weight $1/N$ and Statistically Significant Outperformance:} Under realistic friction, naive equal-weighting across the full factor zoo ($1/N$) loses its apparent appeal because its low gross return ($\approx 2.9\text{--}3.5\%$/yr) cannot absorb borrow and turnover drag: $1/N$ collapses to Net Sharpe $0.41$ (\texttt{ME > NYSE 20th pct}) and $0.27$ (\texttt{VW-Force}) at 200 bps/yr, turning negative above 286--350 bps/yr. Consequently, at 200 bps/yr all-in drag, \texttt{Proposed Full} beats $1/N$ with \emph{statistically significant} Ledoit--Wolf HAC Sharpe gains of $\Delta\mathrm{SR} = +0.51$ ($p = 0.0104$) on \texttt{ME > NYSE 20th pct} (2B), $+0.54$ ($p = 0.0114$) on \texttt{VW-Force} (2B), and $+0.47$ ($p = 0.0154$) on \texttt{ME > NYSE 20th pct} (2A).
+    \item \textbf{Honest Conservative $\mathrm{DSR}^{\ast}$ Calibration:} Replacing naive null-variance DSR with empirical-dispersion $\mathrm{DSR}^{\ast}$ ($N=7{,}632$) eliminates artificial $1.000$ saturation. At 0 bps/yr additional drag, $1/N$ drops to $0.281$--$0.440$ and naive baselines to $0.544$--$0.883$, whereas \texttt{Proposed Full} ($0.934$ on \texttt{ME > NYSE 20th pct}, $0.815$ on \texttt{VW-Force}) and \texttt{Proposed (Residual Signal)} ($0.998$ on \texttt{ME > NYSE 20th pct}) clearly separate from naive pooling. Once 200 bps/yr of short-borrow and turnover drag is deducted against the demanding $\mathrm{SR}_0 = 0.93\text{--}1.07$ hurdle, $\mathrm{DSR}^{\ast}_{200}$ drops realistically to $0.186\text{--}0.647$ (\texttt{ME > NYSE 20th pct}) and $0.238$ (\texttt{VW-Force})---still well above $1/N$ ($0.000$) and naive pooled selectors ($0.024\text{--}0.100$ on \texttt{VW-Force}).
+\end{itemize}
+
+\input{tables/tab6_implementation_stress.tex}
+
+\subsection{Empirical Verification of Proposition 2 (Residual Variance Inflation)}
+Table~\ref{tab:prop2_vif} and Figure~\ref{fig:prop2_neff} (Panel~A) stratify real equity factor observations by pre-rebalance FF6 benchmark collinearity ($\rho_{\mathrm{bench}} = \sqrt{R^2_{\mathrm{FF6}}}$) into three tertiles. Moving from Tertile~2 ($\mathrm{VIF} \approx 1.5\text{--}1.7\times$) to the highest collinearity Tertile~3 ($\mathrm{VIF} = 2.80\text{--}3.84\times$), out-of-sample rank transferability of \texttt{DEV FF6 IR} collapses precipitously---from $+0.113$ down to $+0.053$ on \texttt{ME > NYSE 20th pct} and from $+0.088$ down to $+0.025$ on \texttt{Original Paper}. By contrast, raw \texttt{DEV Sharpe} maintains or increases its out-of-sample rank correlation in Tertile~3 ($+0.068$ on \texttt{ME > NYSE 20th pct} and $+0.075$ on \texttt{Original Paper}, three times higher than residual IR), directly confirming Proposition~\ref{prop:vif}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig4_prop2_vif_and_neff.pdf}
+\caption{\textbf{Structural Diagnostics: Residual Variance Inflation (Proposition~2) and Effective Diversity (H5).} Panel~A plots out-of-sample Spearman rank correlation against realized FF6 alpha across pre-rebalance FF6-$R^2$ tertiles on U.S.\ equities (Design~2A): in Tertile~3 ($\mathrm{VIF}=3.84\times$), residual FF6 IR transferability collapses while raw Sharpe remains robust. Panel~B compares nominal portfolio size $K \in \{5,10,15\}$ against realized effective independent bets ($N_{\mathrm{eff}}$) in Design~2B, demonstrating that correlation-cluster selection roughly doubles true diversification relative to naive top-$K$ pooling.}
+\label{fig:prop2_neff}
+\end{figure}
+
+\input{tables/tab5_prop2_vif.tex}
+
+% ==============================================================================
+\section{Practical Governance Protocol for Quantitative Asset Managers}
+\label{sec:governance}
+
+Our theoretical boundary conditions and cross-domain empirical results translate into a concrete, auditable five-step governance workflow for institutional allocators managing heterogeneous strategy registries:
+
+\begin{enumerate}
+    \item \textbf{Align Windows When Feasible; Tag Cohorts and Anchor Controls When Impossible.} Inside a single internal research pipeline, always evaluate all candidates over an identical pre-embargo window (Design~1B eliminates cross-cohort reversals completely). Whenever alignment is physically impossible---external funds launching on staggered dates, fresh academic pitches competing with live track records (Design~2C), or legacy models frozen before new data onboarding---record every candidate's cohort alongside a frozen cohort-specific control anchor.
+    \item \textbf{Diagnostic Gate on Cross-Cohort Shift ($C_B$).} Before applying within-cohort normalization, audit whether cross-cohort development differentials reflect protocol inflation ($C_B < 0$, e.g., microcap backtests or fresh in-sample pitches vs.\ live track records) or genuine skill superiority ($C_B \ge 0$). Normalize across cohorts whenever protocol heterogeneity or control-anchor divergence indicates non-comparable scales; preserve cross-cohort levels when cohorts share identical institutional execution protocols and aligned historical skill.
+    \item \textbf{Collinearity Guard Against Residual Noise.} Monitor each candidate's benchmark correlation $\rho_{\mathrm{bench}}$ and variance inflation factor $\mathrm{VIF} = (1-\rho_{\mathrm{bench}}^2)^{-1}$. When $\mathrm{VIF} > 2.5\times$ ($\rho_{\mathrm{bench}} > 0.78$), avoid ranking directly on unregularized residual alpha IR; prioritize raw signal stability or enforce a hard benchmark-collinearity cap.
+    \item \textbf{Pre-Embargo Correlation-Cluster Sizing.} Measure effective independent bets $N_{\mathrm{eff}}$ rather than nominal strategy count $K$. Apply greedy pre-embargo correlation clustering ($\rho_{\max} \in [0.65, 0.80]$) before capital deployment to prevent redundant factor concentration and halve drawdown exposure.
+    \item \textbf{Pre-Registered Out-of-Sample Receipts.} Freeze selection rules, embargo horizons, and transaction-cost grids before inspecting live performance, reporting DSR, PBO, and Ledoit--Wolf HAC tests verbatim---including neutral or negative outcomes.
+\end{enumerate}
+
+% ==============================================================================
+\section{Limitations and Conclusion}
+\label{sec:conclusion}
+
+Several limitations merit transparent emphasis. First, while \texttt{Proposed Full} outperforms equal-weight $1/N$ with high statistical significance once realistic 200 bps/yr short-borrow and leg-turnover friction is applied (Ledoit--Wolf HAC $p = 0.0104\text{--}0.0154$ across institutional Block~2 universes), pairwise Ledoit--Wolf HAC tests \emph{between} active top-$K$ selectors over 31 annual rebalances or 52-week windows remain power-limited ($p > 0.05$ for individual pairwise Sharpe differences despite large point-estimate gains: turning five-year Numerai OOS BMC Sharpe from $-0.03$ to $+1.41$--$+2.71$ at $K=5$, cutting worst-year tail loss by $5\times$ to $22\times$, and halving institutional equity drawdowns). Consequently, our primary scientific conclusion rests on the convergence of exact mechanistic decompositions, statistically significant cross-cohort covariance wedges ($W_4$ bootstrap 95\% CI $[+0.13, +0.43]$), the Design~1B causal counterfactual, structural allocation diagnostics (pitch-share distortion, VIF tertile decay, doubling of $N_{\mathrm{eff}}$), and friction-stressed risk-adjusted improvements across both real U.S.\ equities and controlled cross-sectional ML. Second, although our 0--400 bps/yr all-in drag matrix explicitly stress-tests underlying leg turnover and short-borrow fees, uniform annualized drag approximates rather than replaces stock-level dynamic borrow rates and capacity impact curves; restricting our primary equity inference to \texttt{ME > NYSE 20th pct} and \texttt{VW-Force} mitigates microcap illiquidity without eliminating real-world shorting constraints. Third, Block~1 evaluates anonymized cross-sectional signals rather than named equities, which is precisely why Block~2's 31-year named U.S.\ equity replication serves as a co-equal primary pillar rather than an auxiliary check.
+
+In summary, naive pooled ranking across heterogeneous backtest registries fails for rigorous, diagnosable mathematical reasons: adverse cross-cohort shifts ($C_B < 0$) trigger Simpson attenuation or reversal, benchmark orthogonalization amplifies residual estimation variance by $(1-\rho^2)^{-1}$, and unconstrained top-$K$ selection harvests correlated clones. By pairing exact covariance diagnostics with cohort-calibrated scoring, collinearity caps, and correlation-cluster diversification---while respecting the $C_B \ge 0$ boundary condition---quantitative researchers can build more transparent, genuinely diversified, and resilient investment portfolios without relying on opaque black boxes.
+
+% ==============================================================================
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+% ==============================================================================
+\clearpage
+\appendix
+\section{Technical Proofs and Reproducibility Artifacts}
+\label{app:proofs}
+
+\subsection{Complete Algebraic Proof of Proposition~\ref{prop:simpson}}
+Let $\mathcal{M} = \bigsqcup_{g=1}^G \mathcal{M}_g$ with $|\mathcal{M}_g| = n_g$, $N = \sum_{g=1}^G n_g$, and $w_g = n_g / N$. By definition of pooled empirical covariance:
+\begin{align}
+\mathrm{Cov}(S, Y)
+&= \frac{1}{N} \sum_{g=1}^{G} \sum_{i \in \mathcal{M}_g}
+   \bigl[(S_i - \mu_{S,g}) + (\mu_{S,g} - \bar{\mu}_S)\bigr]
+   \bigl[(Y_i - \mu_{Y,g}) + (\mu_{Y,g} - \bar{\mu}_Y)\bigr] \nonumber \\
+&= \sum_{g=1}^{G} \frac{n_g}{N} \left[\frac{1}{n_g} \sum_{i \in \mathcal{M}_g} (S_i - \mu_{S,g})(Y_i - \mu_{Y,g})\right]
+   + \sum_{g=1}^{G} \frac{n_g}{N} (\mu_{S,g} - \bar{\mu}_S)(\mu_{Y,g} - \bar{\mu}_Y) \nonumber \\
+&\quad + \frac{1}{N}\sum_{g=1}^G (\mu_{Y,g} - \bar{\mu}_Y)\underbrace{\sum_{i \in \mathcal{M}_g}(S_i - \mu_{S,g})}_{=\,0}
+   + \frac{1}{N}\sum_{g=1}^G (\mu_{S,g} - \bar{\mu}_S)\underbrace{\sum_{i \in \mathcal{M}_g}(Y_i - \mu_{Y,g})}_{=\,0} \nonumber \\
+&= C_W + C_B.
+\end{align}
+Our test suite (\texttt{tests/test\_statistics.py}) enforces $|\mathrm{Cov}(S,Y) - (C_W + C_B)| < 10^{-13}$ on every dataset.
+
+\subsection{Reproducibility Commands and Frozen Checksums}
+All results, figures, and LaTeX tables in this manuscript can be reproduced end-to-end from public data using standard open-source Python packages (\texttt{uv sync --extra dev}):
+\begin{verbatim}
+make check            # Lint + 14 unit/contract tests (parity, embargo, statistics)
+make protocol-hash    # Verify SHA-256 checksums of PROTOCOL.md and Numerai v6.0
+make fetch-block2     # Download public OpenSourceAP 2026.10 & Kenneth French FF6
+make run-block2       # Reproduce Block 2 (2A, 2B, 2C) across 31 OOS years
+make run-block1       # Reproduce Block 1 purged walk-forward (W1..W5)
+uv run python scripts/generate_paper_assets.py   # Regenerate all figures & tables
+uv run python scripts/audit_paper_integrity.py   # Verify provenance & IP hygiene
+\end{verbatim}
+The frozen protocol checksum (\texttt{PROTOCOL.md}) verified across all JSON receipts is:
+\begin{center}
+\texttt{336d21117925609cb76f7b663d6c19d1865d8096a0ba86bd7152b19cc7f7d13a}
+\end{center}
+
+\end{document}

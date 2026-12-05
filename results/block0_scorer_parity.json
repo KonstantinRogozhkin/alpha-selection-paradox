@@ -1,0 +1,14 @@
+{
+  "generated_at_utc": "2026-12-05T18:01:49.465316+00:00",
+  "numerai_tools_version": "0.7.2",
+  "n_models_verified": 50,
+  "n_validation_eras": 52,
+  "era_start": "2025-07-25",
+  "era_end": "2026-07-17",
+  "n_rows_evaluated": 364140,
+  "max_abs_diff_numerai_corr": 2.7755575615628914e-16,
+  "max_abs_diff_bmc": 9.020562075079397e-17,
+  "mean_corr_pearson_parity": 1.0,
+  "mean_bmc_pearson_parity": 1.0,
+  "exact_parity_lt_1e12": true
+}
