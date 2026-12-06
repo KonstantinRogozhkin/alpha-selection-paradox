@@ -1,0 +1,19 @@
+\begin{table}[htbp]
+\centering
+\caption{Публичные данные, аудит замороженного протокола и дополнения, паритет скорера (Блок 0)}
+\label{tab:protocol_parity}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llll}
+\toprule
+Компонент & Публичный источник & Охват / объём & Подтверждение проверки \\
+\midrule
+Блок 0: Паритет CORR & \texttt{numerai-tools} v0.7.2 & 50 моделей $\times$ 52 эры & $\max|\Delta\mathrm{CORR}| = $ $2.78\times 10^{-16}$ \\
+Блок 0: Паритет BMC & \texttt{correlation\_contribution} & 364\,140 строк акция--эра & $\max|\Delta\mathrm{BMC}| = $ $9.02\times 10^{-17}$ ($r=1.000$) \\
+Блок 1: ML-панель & Numerai Public v6.0 & 2003--2026, 1\,229 эр, 1\,040 признаков & Эмбарго 13 эр, шаг=8, SHA-256 \\
+Блок 2: Факторы США & Open Source Asset Pricing (2026.10) & 212 факторов США, 3 экрана (строгий PIT) & 1995--2025 (372 мес.\ OOS), SHA-256 \\
+Блок 2: Бенчмарк & Kenneth R.\ French Data Library & FF5 + Momentum (FF6) & Каузальный 36-мес.\ vol-target, 0--400 б.п./год \\
+Реестр протокола & \texttt{PROTOCOL.md} + \texttt{ADDENDUM} & Разделение подтвержд.\ и исслед. & Все отклонения (D1--D10) зафиксированы \\
+\bottomrule
+\end{tabular}}
+\end{table}

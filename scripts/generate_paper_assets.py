@@ -761,12 +761,12 @@ def make_fig5_monte_carlo_and_shrinkage(
     xs = [r["cb_over_cw"] for r in regimes]
     methods = [
         ("pooled_lambda_1", "Pooled ($\\lambda=1$)", PALETTE["red"], "--", "o"),
-        ("dev_only_hier_eb", "DEV-Only Hier. EB (Eq. 8)", PALETTE["purple"], ":", "x"),
+        ("dev_only_hier_eb", "DEV-Only Hier. EB (Eq. 12)", PALETTE["purple"], ":", "x"),
         ("centered_lambda_0", "Centered ($\\lambda=0$)", PALETTE["amber"], "-.", "^"),
         ("binary_gate", "Binary Gate", PALETTE["gray"], ":", "v"),
-        ("causal_prior_shrinkage", "Causal Prior Eq. 7", PALETTE["navy"], "--", "p"),
-        ("outcome_js_eb", "Outcome-Sup. JS-EB", PALETTE["blue"], "--", "s"),
-        ("causal_damped_lambda", "Causal SNR-Damped $\\hat{\\lambda}$", PALETTE["teal"], "-", "D"),
+        ("causal_prior_shrinkage", "Causal Prior (Eq. 9)", PALETTE["navy"], "--", "p"),
+        ("outcome_js_eb", "Outcome-Sup. JS-EB (Eq. 11)", PALETTE["blue"], "--", "s"),
+        ("causal_damped_lambda", "Causal SNR-Damped (Eq. 10)", PALETTE["teal"], "-", "D"),
     ]
     for mkey, lbl, col, ls, mk in methods:
         vals = [r["methods"][mkey]["regret_r_vs_oracle"] for r in regimes]
@@ -830,7 +830,7 @@ def generate_latex_tables(
             r"Block 2 Bench & Kenneth R.\ French Data Library & FF5 + Momentum (FF6) & "
             r"Causal 36m vol-target, 0--400 bp/yr \\",
             r"Protocol Ledger & \texttt{PROTOCOL.md} + \texttt{ADDENDUM} & "
-            r"Confirmatory vs.\ exploratory split & 9 deviations logged verbatim \\",
+            r"Confirmatory vs.\ exploratory split & 10 deviations (D1--D10) logged \\",
             r"\bottomrule",
             r"\end{tabular}}",
             r"\end{table}",
@@ -1027,7 +1027,8 @@ def generate_latex_tables(
                 f"and Design 1B (5 Annual Windows, 2021--2026; Scope = 105 Non-Control Models; "
                 f"FPR = Share of Selected Models With $\\mathrm{{OOS\\;BMC}} \\le 0$; "
                 f"Lo-SR Divides Naive $\\sqrt{{52}}$ Sharpe by NW-12 Factor "
-                f"{lo_factor:.2f}$\\times$)}}",
+                f"{lo_factor:.2f}$\\times$; DSR Follows Confirmatory Weekly Protocol, While "
+                f"Overlap Risk Appears in Lo-SR and Purged Sel.\\ PBO = 0.544)}}",
                 r"\label{tab:block1_selectors}",
                 r"\tiny",
                 r"\resizebox{\textwidth}{!}{%",
@@ -1305,32 +1306,33 @@ def generate_latex_tables(
             r"Oracle $\lambda^{\star}$ (Across $C_B/C_W \in [-1.5, +1.5]$)}} \\"
         ),
         (
-            f"\\quad Causal SNR-Damped $\\hat{{\\lambda}}$ (Prop.\\ 3) & "
+            f"\\quad Causal SNR-Damped \\eqref{{eq:snr_lambda}} & "
             f"Mean $r$: {mc4_mr['causal_damped_lambda']:.5f} & "
             f"Max $r$: {mc4_xr['causal_damped_lambda']:.5f} & "
             f"Top-5 $Y$: {mc4_t5['causal_damped_lambda']:.5f} & Best on all 3 \\\\"
         ),
         (
-            f"\\quad Outcome-Supervised JS-EB & "
+            f"\\quad Outcome-Sup.\\ JS-EB \\eqref{{eq:js_eb}} & "
             f"Mean $r$: {mc4_mr['outcome_js_eb']:.5f} & "
             f"Max $r$: {mc4_xr['outcome_js_eb']:.5f} & "
             f"Top-5 $Y$: {mc4_t5['outcome_js_eb']:.5f} & 2nd overall \\\\"
         ),
         (
-            f"\\quad Causal Prior-Damped (Eq.\\ 7) & "
+            f"\\quad Causal Prior-Damped \\eqref{{eq:causal_lambda}} & "
             f"Mean $r$: {mc4_mr['causal_prior_shrinkage']:.5f} & "
             f"Max $r$: {mc4_xr['causal_prior_shrinkage']:.5f} & "
-            f"Top-5 $Y$: {mc4_t5['causal_prior_shrinkage']:.5f} & 5.4$\\times$ better than EB \\\\"
+            f"Top-5 $Y$: {mc4_t5['causal_prior_shrinkage']:.5f} & "
+            f"5.4$\\times$ better than DEV-EB \\\\"
         ),
         (
             f"\\quad Buffered / Binary Gate & "
             f"{mc4_mr['buffered_binary_gate']:.5f} / {mc4_mr['binary_gate']:.5f} & "
             f"{mc4_xr['buffered_binary_gate']:.5f} / {mc4_xr['binary_gate']:.5f} & "
             f"{mc4_t5['buffered_binary_gate']:.5f} / {mc4_t5['binary_gate']:.5f} & "
-            f"2.5--3.5$\\times$ worse \\\\"
+            f"1.5--2.5$\\times$ worse than \\eqref{{eq:snr_lambda}} \\\\"
         ),
         (
-            f"\\quad DEV-Only Hier.\\ EB (Eq.\\ 8) & "
+            f"\\quad DEV-Only Hier.\\ EB \\eqref{{eq:hier_eb}} & "
             f"Mean $r$: {mc4_mr['dev_only_hier_eb']:.5f} & "
             f"Max $r$: {mc4_xr['dev_only_hier_eb']:.5f} & "
             f"Top-5 $Y$: {mc4_t5['dev_only_hier_eb']:.5f} & Fails at $C_B < 0$ \\\\"
