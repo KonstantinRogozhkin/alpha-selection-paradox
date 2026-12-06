@@ -47,13 +47,14 @@ def main() -> None:
 
     for univ in args.universes:
         print(f"\n[block2] loading universe={univ} ...", flush=True)
-        factors_df, ff6_df, _ = load_block2_datasets(args.data_dir, universe=univ)
+        factors_df, ff6_df, signal_doc_u = load_block2_datasets(args.data_dir, universe=univ)
         univ_res: dict[str, object] = {}
 
         for design in ("2A_natural_vintage", "2B_multi_lookback"):
             res = run_block2_backtest(
                 factors_df,
                 ff6_df,
+                signal_doc=signal_doc_u,
                 design=design,
                 start_oos_year=args.start_year,
                 end_oos_year=args.end_year,

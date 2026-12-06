@@ -1,47 +1,66 @@
 \begin{table}[htbp]
 \centering
-\caption{Block 2 Real-Market Portfolio Performance (U.S. Equities, K=10; Net SR at 15 bps Meta-Cost and +200 bps/yr All-In Drag; Conservative $\mathrm{DSR}^{\ast}$ Across $N=7{,}632$ Trials)}
+\caption{Block 2 Real-Market Portfolio Performance (U.S. Equities, K=10; Net SR@15bp, Vol-Matched SR at 10\% Target Vol + 200 bp/yr Drag, and Conservative $\mathrm{DSR}^{\ast}_{0}$ Across $N=7{,}632$ Trials; Post-Audit Causal Gate Extensions Report $[n_{\mathrm{norm}}/T_{\mathrm{yr}}]$)}
 \label{tab:block2_economic}
 \scriptsize
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lccccccccc}
 \toprule
-Selection Rule & SR@15bp & SR@200bp/yr & CAGR & Ann. Vol & MaxDD & FF6 $\alpha$ & FF6 IR & $N_{\mathrm{eff}}$ & $\mathrm{DSR}^{\ast}$ \\
+Selection Rule & SR@15bp & VM@200 & CAGR & Ann. Vol & MaxDD & FF6 $\alpha$ & FF6 IR & $N_{\mathrm{eff}}$ & $\mathrm{DSR}^{\ast}_{0}$ \\
 \midrule
-\multicolumn{10}{l}{\textit{ME$>$NYSE20 (2B, K=10)}} \\
-\quad Equal-Weight (1/N) & 0.96 & 0.41 & +3.49\% & 3.65\% & -5.9\% & +2.43\% & 1.67 & 23.94 & 0.281 \\
-\quad Naive Pooled Residual & 1.26 & 0.95 & +8.21\% & 6.45\% & -12.2\% & +7.10\% & 1.19 & 3.95 & 0.883 \\
-\quad Naive Pooled Raw & 1.10 & 0.74 & +6.09\% & 5.53\% & -11.2\% & +5.57\% & 1.08 & 4.19 & 0.580 \\
-\quad Proposed (Residual Signal) & 1.51 & 1.12 & +7.90\% & 5.13\% & -4.8\% & +7.22\% & 1.46 & 5.98 & 0.998 \\
-\quad \textbf{Proposed Full Selector} & 1.32 & 0.92 & +6.65\% & 4.98\% & -6.7\% & +5.83\% & 1.26 & 6.86 & 0.934 \\
-\addlinespace[3pt]
-\multicolumn{10}{l}{\textit{VW-Force (2B, K=10)}} \\
-\quad Equal-Weight (1/N) & 0.90 & 0.27 & +2.85\% & 3.17\% & -6.0\% & +2.08\% & 1.43 & 38.21 & 0.440 \\
-\quad Naive Pooled Residual & 0.95 & 0.69 & +7.30\% & 7.75\% & -20.5\% & +7.02\% & 0.99 & 5.89 & 0.544 \\
-\quad Naive Pooled Raw & 0.95 & 0.69 & +7.26\% & 7.70\% & -17.6\% & +6.29\% & 0.95 & 5.09 & 0.547 \\
-\quad Proposed (Residual Signal) & 0.98 & 0.74 & +7.92\% & 8.11\% & -22.5\% & +7.65\% & 1.14 & 7.96 & 0.613 \\
-\quad \textbf{Proposed Full Selector} & 1.08 & 0.81 & +7.90\% & 7.27\% & -11.2\% & +7.00\% & 1.17 & 8.08 & 0.815 \\
-\addlinespace[3pt]
-\multicolumn{10}{l}{\textit{ME$>$NYSE20 (2A, K=10)}} \\
-\quad Equal-Weight (1/N) & 0.99 & 0.43 & +3.53\% & 3.58\% & -5.9\% & +2.49\% & 1.76 & 24.36 & 0.335 \\
-\quad Naive Pooled Residual & 1.54 & 0.97 & +5.48\% & 3.50\% & -14.9\% & +5.71\% & 1.74 & 6.04 & 0.992 \\
-\quad Naive Pooled Raw & 1.70 & 1.13 & +6.07\% & 3.52\% & -5.8\% & +5.85\% & 1.82 & 5.92 & 1.000 \\
-\quad Proposed (Residual Signal) & 1.41 & 0.93 & +5.89\% & 4.11\% & -9.3\% & +5.88\% & 1.58 & 6.88 & 0.980 \\
-\quad \textbf{Proposed Full Selector} & 1.33 & 0.90 & +6.23\% & 4.65\% & -6.2\% & +5.82\% & 1.45 & 6.18 & 0.932 \\
-\addlinespace[3pt]
-\multicolumn{10}{l}{\textit{ME$>$NYSE20 Pitch vs. Live (2C)}} \\
-\quad Equal-Weight (1/N) & 0.74 & 0.24 & +2.92\% & 4.00\% & -6.7\% & +1.62\% & 1.04 & 24.65 & 0.057 \\
-\quad Naive Pooled Residual & 0.69 & 0.25 & +3.07\% & 4.51\% & -23.7\% & +3.29\% & 0.91 & 5.89 & 0.068 \\
-\quad Naive Pooled Raw & 1.16 & 0.51 & +3.59\% & 3.09\% & -5.0\% & +3.67\% & 1.33 & 7.49 & 0.743 \\
-\quad Proposed (Residual Signal) & 0.86 & 0.28 & +2.95\% & 3.44\% & -13.2\% & +2.92\% & 1.06 & 6.94 & 0.193 \\
-\quad \textbf{Proposed Full Selector} & 1.00 & 0.39 & +3.26\% & 3.25\% & -8.6\% & +2.98\% & 1.09 & 7.90 & 0.426 \\
-\addlinespace[3pt]
-\multicolumn{10}{l}{\textit{VW-Force Orig. Pitch vs. Live (2C)}} \\
-\quad Equal-Weight (1/N) & 0.75 & 0.17 & +2.54\% & 3.44\% & -5.9\% & +1.67\% & 1.06 & 38.44 & 0.131 \\
-\quad Naive Pooled Residual & 0.79 & 0.38 & +3.82\% & 4.93\% & -10.2\% & +3.34\% & 0.78 & 7.92 & 0.227 \\
-\quad Naive Pooled Raw & 0.49 & 0.16 & +2.79\% & 5.99\% & -18.5\% & +1.72\% & 0.31 & 7.25 & 0.013 \\
-\quad Proposed (Residual Signal) & 0.76 & 0.36 & +3.71\% & 4.96\% & -11.3\% & +3.94\% & 0.87 & 8.29 & 0.205 \\
-\quad \textbf{Proposed Full Selector} & 0.55 & 0.25 & +3.53\% & 6.74\% & -18.4\% & +2.43\% & 0.43 & 7.78 & 0.028 \\
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 (2B, K=10); CSCV PBO = 0.174}} \\
+\quad Equal-Weight (1/N) & 0.96 & 0.76 & +3.49\% & 3.65\% & -5.9\% & +2.43\% & 1.67 & 23.94 & 0.281 \\
+\quad Naive Pooled Residual & 1.26 & 1.06 & +8.21\% & 6.45\% & -12.2\% & +7.10\% & 1.19 & 3.95 & 0.883 \\
+\quad Naive Pooled Raw & 1.10 & 0.90 & +6.09\% & 5.53\% & -11.2\% & +5.57\% & 1.08 & 4.19 & 0.580 \\
+\quad Proposed (Residual Signal) & 1.51 & 1.31 & +7.90\% & 5.13\% & -4.8\% & +7.22\% & 1.46 & 5.98 & 0.998 \\
+\quad \textbf{Proposed Full Selector} & 1.32 & 1.12 & +6.65\% & 4.98\% & -6.7\% & +5.83\% & 1.26 & 6.86 & 0.934 \\
+\quad \textit{Causal Gate (Raw, Ext.) [17/31]} & 1.19 & 0.99 & +6.16\% & 5.16\% & -7.6\% & +5.11\% & 1.11 & 6.48 & 0.764 \\
+\quad \textit{Causal Gate (Res, Ext.) [0/31]} & 1.36 & 1.16 & +6.63\% & 4.83\% & -5.6\% & +6.07\% & 1.31 & 5.97 & 0.962 \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{VW-Force (2B, K=10); CSCV PBO = 0.378}} \\
+\quad Equal-Weight (1/N) & 0.90 & 0.70 & +2.85\% & 3.17\% & -6.0\% & +2.08\% & 1.43 & 38.21 & 0.440 \\
+\quad Naive Pooled Residual & 0.95 & 0.75 & +7.30\% & 7.75\% & -20.5\% & +7.02\% & 0.99 & 5.89 & 0.544 \\
+\quad Naive Pooled Raw & 0.95 & 0.75 & +7.26\% & 7.70\% & -17.6\% & +6.29\% & 0.95 & 5.09 & 0.547 \\
+\quad Proposed (Residual Signal) & 0.98 & 0.78 & +7.92\% & 8.11\% & -22.5\% & +7.65\% & 1.14 & 7.96 & 0.613 \\
+\quad \textbf{Proposed Full Selector} & 1.08 & 0.88 & +7.90\% & 7.27\% & -11.2\% & +7.00\% & 1.17 & 8.08 & 0.815 \\
+\quad \textit{Causal Gate (Raw, Ext.) [16/31]} & 1.11 & 0.91 & +8.10\% & 7.26\% & -11.2\% & +6.77\% & 1.08 & 7.10 & 0.837 \\
+\quad \textit{Causal Gate (Res, Ext.) [18/31]} & 0.97 & 0.77 & +6.77\% & 7.04\% & -20.7\% & +6.09\% & 1.01 & 7.60 & 0.575 \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 (2A, K=10); CSCV PBO = 0.174}} \\
+\quad Equal-Weight (1/N) & 0.99 & 0.79 & +3.53\% & 3.58\% & -5.9\% & +2.49\% & 1.76 & 24.36 & 0.335 \\
+\quad Naive Pooled Residual & 1.54 & 1.34 & +5.48\% & 3.50\% & -14.9\% & +5.71\% & 1.74 & 6.04 & 0.992 \\
+\quad Naive Pooled Raw & 1.70 & 1.50 & +6.07\% & 3.52\% & -5.8\% & +5.85\% & 1.82 & 5.92 & 1.000 \\
+\quad Proposed (Residual Signal) & 1.41 & 1.21 & +5.89\% & 4.11\% & -9.3\% & +5.88\% & 1.58 & 6.88 & 0.980 \\
+\quad \textbf{Proposed Full Selector} & 1.33 & 1.13 & +6.23\% & 4.65\% & -6.2\% & +5.82\% & 1.45 & 6.18 & 0.932 \\
+\quad \textit{Causal Gate (Raw, Ext.) [3/31]} & 1.55 & 1.35 & +6.37\% & 4.06\% & -5.6\% & +6.03\% & 1.62 & 6.74 & 0.998 \\
+\quad \textit{Causal Gate (Res, Ext.) [4/31]} & 1.66 & 1.46 & +5.83\% & 3.47\% & -10.5\% & +5.93\% & 1.82 & 6.18 & 0.999 \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{VW-Force (2A, K=10); CSCV PBO = 0.378}} \\
+\quad Equal-Weight (1/N) & 0.93 & 0.73 & +2.90\% & 3.13\% & -5.9\% & +2.15\% & 1.49 & 38.69 & 0.502 \\
+\quad Naive Pooled Residual & 1.06 & 0.86 & +5.86\% & 5.53\% & -10.1\% & +6.64\% & 1.30 & 7.12 & 0.784 \\
+\quad Naive Pooled Raw & 1.09 & 0.89 & +8.99\% & 8.20\% & -16.4\% & +7.69\% & 1.42 & 5.69 & 0.803 \\
+\quad Proposed (Residual Signal) & 1.25 & 1.05 & +6.81\% & 5.38\% & -10.0\% & +6.71\% & 1.36 & 8.04 & 0.976 \\
+\quad \textbf{Proposed Full Selector} & 1.04 & 0.84 & +7.53\% & 7.23\% & -14.9\% & +6.60\% & 1.23 & 6.56 & 0.733 \\
+\quad \textit{Causal Gate (Raw, Ext.) [2/31]} & 1.07 & 0.87 & +7.56\% & 7.05\% & -17.5\% & +6.93\% & 1.37 & 6.40 & 0.769 \\
+\quad \textit{Causal Gate (Res, Ext.) [2/31]} & 1.34 & 1.14 & +6.36\% & 4.70\% & -10.5\% & +6.46\% & 1.50 & 7.65 & 0.995 \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 Pitch vs. Live (2C); CSCV PBO = 0.319}} \\
+\quad Equal-Weight (1/N) & 0.74 & 0.54 & +2.92\% & 4.00\% & -6.7\% & +1.62\% & 1.04 & 24.65 & 0.057 \\
+\quad Naive Pooled Residual & 0.69 & 0.49 & +3.07\% & 4.51\% & -23.7\% & +3.29\% & 0.91 & 5.89 & 0.068 \\
+\quad Naive Pooled Raw & 1.16 & 0.96 & +3.59\% & 3.09\% & -5.0\% & +3.67\% & 1.33 & 7.49 & 0.743 \\
+\quad Proposed (Residual Signal) & 0.86 & 0.66 & +2.95\% & 3.44\% & -13.2\% & +2.92\% & 1.06 & 6.94 & 0.193 \\
+\quad \textbf{Proposed Full Selector} & 1.00 & 0.80 & +3.26\% & 3.25\% & -8.6\% & +2.98\% & 1.09 & 7.90 & 0.426 \\
+\quad \textit{Causal Gate (Raw, Ext.) [18/26]} & 0.99 & 0.79 & +3.21\% & 3.25\% & -8.6\% & +2.93\% & 1.07 & 7.85 & 0.398 \\
+\quad \textit{Causal Gate (Res, Ext.) [18/26]} & 0.79 & 0.59 & +2.81\% & 3.59\% & -14.1\% & +2.92\% & 0.99 & 7.12 & 0.118 \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{VW-Force Orig. Pitch vs. Live (2C); CSCV PBO = 0.393}} \\
+\quad Equal-Weight (1/N) & 0.75 & 0.55 & +2.54\% & 3.44\% & -5.9\% & +1.67\% & 1.06 & 38.44 & 0.131 \\
+\quad Naive Pooled Residual & 0.79 & 0.59 & +3.82\% & 4.93\% & -10.2\% & +3.34\% & 0.78 & 7.92 & 0.227 \\
+\quad Naive Pooled Raw & 0.49 & 0.29 & +2.79\% & 5.99\% & -18.5\% & +1.72\% & 0.31 & 7.25 & 0.013 \\
+\quad Proposed (Residual Signal) & 0.76 & 0.56 & +3.71\% & 4.96\% & -11.3\% & +3.94\% & 0.87 & 8.29 & 0.205 \\
+\quad \textbf{Proposed Full Selector} & 0.55 & 0.35 & +3.53\% & 6.74\% & -18.4\% & +2.43\% & 0.43 & 7.78 & 0.028 \\
+\quad \textit{Causal Gate (Raw, Ext.) [17/26]} & 0.50 & 0.30 & +3.16\% & 6.60\% & -18.4\% & +2.09\% & 0.38 & 7.91 & 0.017 \\
+\quad \textit{Causal Gate (Res, Ext.) [18/26]} & 0.75 & 0.55 & +3.58\% & 4.87\% & -10.2\% & +3.72\% & 0.83 & 8.25 & 0.175 \\
 \bottomrule
 \end{tabular}}
 \end{table}

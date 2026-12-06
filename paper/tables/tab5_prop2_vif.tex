@@ -1,22 +1,25 @@
 \begin{table}[htbp]
 \centering
-\caption{Proposition 2 Diagnostic: Predictive Rank Correlation by Benchmark-Collinearity (VIF) Tertile}
+\caption{Proposition 2 Diagnostic Across All Four Datasets: Residual vs.\ Raw Predictive Rank Correlation by Benchmark-$R^2$ Tertile (Including \texttt{VW-Force}, OOS FF6 IR, DEV-$\beta$-Hedged OOS $\alpha$, and 95\% Block-Bootstrap CI for Raw $-$ Residual)}
 \label{tab:prop2_vif}
-\small
+\scriptsize
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{lccccc}
+\begin{tabular}{lccccccc}
 \toprule
-Dataset & Tertile & Mean $\rho_{\mathrm{bench}}$ & Mean VIF & Residual Metric $\rho$ & Raw Metric $\rho$ \\
+Dataset & Tertile & Mean $R^2$ ($\rho$) & Resid.$\to\alpha$/BMC & Raw$\to\alpha$/BMC & Resid.$\to$OOS IR & Resid.$\to$Hedged $\alpha$ & 95\% CI (Raw$-$Resid.) \\
 \midrule
-Block 1A (Numerai) & T1 & 0.21 & 1.05$\times$ & -0.005 & -0.055 \\
-Block 1A (Numerai) & T2 & 0.35 & 1.14$\times$ & +0.030 & +0.218 \\
-Block 1A (Numerai) & T3 & 0.52 & 1.39$\times$ & +0.113 & +0.166 \\
-Block 2A (ME$>$NYSE20) & T1 & 0.32 & 1.14$\times$ & +0.058 & +0.050 \\
-Block 2A (ME$>$NYSE20) & T2 & 0.63 & 1.70$\times$ & +0.113 & +0.060 \\
-Block 2A (ME$>$NYSE20) & T3 & 0.84 & 3.84$\times$ & +0.053 & +0.068 \\
-Block 2A (Orig. Paper) & T1 & 0.33 & 1.14$\times$ & +0.093 & +0.075 \\
-Block 2A (Orig. Paper) & T2 & 0.58 & 1.53$\times$ & +0.088 & +0.110 \\
-Block 2A (Orig. Paper) & T3 & 0.78 & 2.80$\times$ & +0.025 & +0.075 \\
+Block 1A (Numerai) & T1 & 0.04 (0.21) & -0.005 & -0.055 & -- & -- & -- \\
+Block 1A (Numerai) & T2 & 0.12 (0.35) & +0.030 & +0.218 & -- & -- & -- \\
+Block 1A (Numerai) & T3 & 0.27 (0.52) & +0.113 & +0.166 & -- & -- & -- \\
+Block 2A (ME$>$NYSE20) & T1 & 0.11 (0.32) & +0.058 & +0.050 & +0.094 & +0.103 & [-0.051, +0.037] \\
+Block 2A (ME$>$NYSE20) & T2 & 0.40 (0.63) & +0.113 & +0.060 & +0.103 & +0.155 & [-0.106, -0.006] \\
+Block 2A (ME$>$NYSE20) & T3 & 0.72 (0.84) & +0.053 & +0.068 & +0.043 & +0.113 & [-0.074, +0.092] \\
+Block 2A (VW-Force) & T1 & 0.09 (0.29) & +0.074 & +0.035 & +0.076 & +0.109 & [-0.063, -0.016] \\
+Block 2A (VW-Force) & T2 & 0.33 (0.56) & +0.126 & +0.071 & +0.125 & +0.176 & [-0.104, +0.004] \\
+Block 2A (VW-Force) & T3 & 0.62 (0.79) & +0.133 & +0.059 & +0.114 & +0.168 & [-0.160, +0.011] \\
+Block 2A (Orig. Paper) & T1 & 0.12 (0.33) & +0.093 & +0.075 & +0.132 & +0.123 & [-0.039, +0.003] \\
+Block 2A (Orig. Paper) & T2 & 0.34 (0.58) & +0.088 & +0.110 & +0.117 & +0.132 & [-0.040, +0.073] \\
+Block 2A (Orig. Paper) & T3 & 0.61 (0.78) & +0.025 & +0.075 & +0.041 & +0.134 & [-0.040, +0.128] \\
 \bottomrule
 \end{tabular}}
 \end{table}

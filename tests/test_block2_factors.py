@@ -60,11 +60,23 @@ def test_block2_synthetic_end_to_end() -> None:
         pf = res["selector_results"]["K=5"]["proposed_full"]
         assert "15bps" in pf["cost_sweep"]
         assert "200bps_yr" in pf["implementation_stress"]
+        assert "200bps_yr" in pf["vol_matched_stress"]
         sr_0 = pf["implementation_stress"]["0bps_yr"]["sharpe"]
         sr_400 = pf["implementation_stress"]["400bps_yr"]["sharpe"]
         assert sr_400 < sr_0
+        vm_0 = pf["vol_matched_stress"]["0bps_yr"]["sharpe"]
+        vm_400 = pf["vol_matched_stress"]["400bps_yr"]["sharpe"]
+        assert vm_400 < vm_0
         assert pf["dsr_strict_meta"]["n_trials_strict"] == 24 * 12 * 1
         assert 0.0 <= pf["dsr_strict_net200"]["dsr"] <= 1.0
+        # Verify post-audit causal extension rules and vol-matched tests are computed
+        assert "causal_adaptive_raw" in res["selector_results"]["K=5"]
+        assert "causal_adaptive_res" in res["selector_results"]["K=5"]
+        tests_k5 = res["selector_results"]["K=5"]["_tests"]
+        assert "ledoit_wolf_proposed_vs_equal_all_volmatched_net200" in tests_k5
+        assert "ledoit_wolf_proposed_vs_equal_all_netting_half_drag" in tests_k5
+        assert len(res["proposition2_ff6_r2_tertiles"]) == 3
+        assert "spearman_dev_ff6_ir_oos_hedged_alpha" in res["proposition2_ff6_r2_tertiles"][0]
 
 
 def test_block2_pitch_vs_live_synthetic() -> None:

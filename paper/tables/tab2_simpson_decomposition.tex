@@ -1,29 +1,29 @@
 \begin{table}[htbp]
 \centering
-\caption{Exact Simpson Covariance Decomposition ($C_{\mathrm{tot}} = C_W + C_B$) Across All Empirical Designs}
+\caption{Exact Simpson Covariance Decomposition ($C_{\mathrm{tot}} = C_W + C_B$), Variance-Attenuation Threshold $C_B^{\star} = C_W(\sqrt{1 + V_{S,B}/V_{S,W}} - 1)$, and Universe CSCV PBO}
 \label{tab:simpson_decomp}
 \footnotesize
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{lcccccc}
+\begin{tabular}{lccccccc}
 \toprule
-Empirical Design & Scope & Pooled $\rho$ & Within $\rho_W$ & $C_W$ & $C_B$ & Raw Within $\rho_W$ \\
+Empirical Design & Scope & Pooled $\rho$ & Within $\rho_W$ & $C_W$ & $C_B$ & $C_B^{\star}$ & CSCV PBO \\
 \midrule
-Block 1A W1 (2021--2022) & 105 & +0.422 & +0.419 & $+5.47\times 10^{-6}$ & $+1.33\times 10^{-6}$ & +0.405 \\
-Block 1A W2 (2022--2023) & 105 & +0.149 & +0.147 & $+1.13\times 10^{-6}$ & $+4.50\times 10^{-7}$ & +0.241 \\
-Block 1A W3 (2023--2024) & 105 & +0.186 & +0.284 & $+2.91\times 10^{-6}$ & $+8.16\times 10^{-8}$ & +0.371 \\
-Block 1A W4 (2024--2025) & 105 & -0.500 & -0.197 & $-1.39\times 10^{-6}$ & $-9.21\times 10^{-6}$ & -0.426 \\
-Block 1A W5 (2025--2026) ($\star$) & 105 & -0.140 & +0.126 & $+1.50\times 10^{-6}$ & $-3.15\times 10^{-6}$ & -0.004 \\
+Block 1A W1 (2021--2022) & 105 & +0.422 & +0.419 & $+5.47\times 10^{-6}$ & $+1.33\times 10^{-6}$ & $+8.90\times 10^{-7}$ & 0.114 \\
+Block 1A W2 (2022--2023) & 105 & +0.149 & +0.147 & $+1.13\times 10^{-6}$ & $+4.50\times 10^{-7}$ & $+1.74\times 10^{-7}$ & 0.271 \\
+Block 1A W3 (2023--2024) & 105 & +0.186 & +0.284 & $+2.91\times 10^{-6}$ & $+8.16\times 10^{-8}$ & $+2.96\times 10^{-7}$ & 0.000 \\
+Block 1A W4 (2024--2025) & 105 & -0.500 & -0.197 & $-1.39\times 10^{-6}$ & $-9.21\times 10^{-6}$ & $-2.48\times 10^{-7}$ & 0.029 \\
+Block 1A W5 (2025--2026) ($\star$) & 105 & -0.140 & +0.126 & $+1.50\times 10^{-6}$ & $-3.15\times 10^{-6}$ & $+1.47\times 10^{-7}$ & 0.057 \\
 \addlinespace[2pt]
-\textbf{Block 1A: 5-Window Mean (Staggered)} & 5 win. & +0.024 & +0.156 & $+1.92\times 10^{-6}$ & $-2.10\times 10^{-6}$ & +0.117 \\
-\textbf{Block 1B: 5-Window Mean (Aligned DEV)} & 5 win. & +0.064 & +0.078 & $+1.14\times 10^{-6}$ & $+6.88\times 10^{-7}$ & -0.034 \\
+\textbf{Block 1A: 5-Window Mean (Staggered)} & 5 win. & +0.024 & +0.156 & $+1.92\times 10^{-6}$ & $-2.10\times 10^{-6}$ & $+2.52\times 10^{-7}$ & 0.094 \\
+\textbf{Block 1B: 5-Window Mean (Aligned DEV)} & 5 win. & +0.064 & +0.078 & $+1.14\times 10^{-6}$ & $+6.88\times 10^{-7}$ & $+2.14\times 10^{-7}$ & 0.134 \\
 \midrule
-Block 2A: U.S. Equities ME$>$NYSE20 (Vintage) & 6,327 & +0.081 & +0.074 & $+6.21\times 10^{-3}$ & $+7.69\times 10^{-4}$ & +0.056 \\
-Block 2A: U.S. Equities VW-Force (Vintage) & 6,392 & +0.117 & +0.110 & $+8.73\times 10^{-3}$ & $+9.82\times 10^{-4}$ & +0.052 \\
-Block 2B: U.S. Equities ME$>$NYSE20 (Lookback) & 18,573 & +0.102 & +0.102 & $+1.11\times 10^{-2}$ & $+7.50\times 10^{-6}$ & +0.062 \\
-Block 2B: U.S. Equities VW-Force (Lookback) & 18,789 & +0.112 & +0.114 & $+1.39\times 10^{-2}$ & $-1.05\times 10^{-5}$ & +0.066 \\
-Block 2C: Pitch vs. Live (ME$>$NYSE20, Same Univ.) & 4,653 & +0.032 & +0.030 & $+3.00\times 10^{-3}$ & $-7.13\times 10^{-5}$ & +0.024 \\
-Block 2C: Pitch vs. Live (VW-Force, Same Univ.) & 4,694 & +0.070 & +0.073 & $+5.51\times 10^{-3}$ & $-2.55\times 10^{-4}$ & +0.051 \\
-Block 2C: Orig. Paper Pitch vs. Live (VW-Force) & 4,694 & +0.045 & +0.063 & $+4.79\times 10^{-3}$ & $-9.84\times 10^{-4}$ & +0.048 \\
+Block 2A: U.S. Equities ME$>$NYSE20 (Vintage) & 6,327 & +0.081 & +0.074 & $+6.21\times 10^{-3}$ & $+7.69\times 10^{-4}$ & $+2.61\times 10^{-4}$ & 0.174 \\
+Block 2A: U.S. Equities VW-Force (Vintage) & 6,392 & +0.117 & +0.110 & $+8.73\times 10^{-3}$ & $+9.82\times 10^{-4}$ & $+2.56\times 10^{-4}$ & 0.378 \\
+Block 2B: U.S. Equities ME$>$NYSE20 (Lookback) & 18,573 & +0.102 & +0.102 & $+1.11\times 10^{-2}$ & $+7.50\times 10^{-6}$ & $+1.01\times 10^{-6}$ & 0.174 \\
+Block 2B: U.S. Equities VW-Force (Lookback) & 18,789 & +0.112 & +0.114 & $+1.39\times 10^{-2}$ & $-1.05\times 10^{-5}$ & $+1.46\times 10^{-6}$ & 0.378 \\
+Block 2C: Pitch vs. Live (ME$>$NYSE20, Same Univ.) & 4,653 & +0.032 & +0.030 & $+3.00\times 10^{-3}$ & $-7.13\times 10^{-5}$ & $+7.43\times 10^{-5}$ & 0.319 \\
+Block 2C: Pitch vs. Live (VW-Force, Same Univ.) & 4,694 & +0.070 & +0.073 & $+5.51\times 10^{-3}$ & $-2.55\times 10^{-4}$ & $+8.34\times 10^{-5}$ & 0.393 \\
+Block 2C: Orig. Paper Pitch vs. Live (VW-Force) & 4,694 & +0.045 & +0.063 & $+4.79\times 10^{-3}$ & $-9.84\times 10^{-4}$ & $+8.64\times 10^{-4}$ & 0.393 \\
 \bottomrule
 \end{tabular}}
 \end{table}

@@ -58,9 +58,12 @@ def simpson_covariance_decomposition(
     unique_g = sorted(np.unique(g).tolist())
     within_cov = 0.0
     between_cov = 0.0
+    within_score_var = 0.0
+    between_score_var = 0.0
     per_cohort: dict[str, dict[str, float]] = {}
     weighted_within_spearman = 0.0
     weight_sum = 0.0
+    s_centered = np.empty_like(s)
 
     for grp in unique_g:
         idx = g == grp
@@ -70,9 +73,13 @@ def simpson_covariance_decomposition(
         pg = ng / float(n)
         ms_g = float(np.mean(sg))
         my_g = float(np.mean(yg))
+        s_centered[idx] = sg - ms_g
         cov_g = float(np.mean((sg - ms_g) * (yg - my_g)))
+        var_sg = float(np.mean((sg - ms_g) ** 2))
         within_cov += pg * cov_g
         between_cov += pg * (ms_g - mu_s) * (my_g - mu_y)
+        within_score_var += pg * var_sg
+        between_score_var += pg * ((ms_g - mu_s) ** 2)
 
         rho_g = _safe_spearman(sg, yg)
         r_g = _safe_pearson(sg, yg)
@@ -84,15 +91,34 @@ def simpson_covariance_decomposition(
             "n": float(ng),
             "mean_score": ms_g,
             "mean_outcome": my_g,
+            "score_var": var_sg,
             "cov": cov_g,
             "pearson_r": r_g,
             "spearman_rho": rho_g,
         }
 
+    total_score_var = float(np.mean((s - mu_s) ** 2))
+    score_var_ratio = (
+        between_score_var / within_score_var if within_score_var > 1e-18 else float("nan")
+    )
+    # Exact Proposition 1 correlation-attenuation threshold:
+    # Corr(S - mu_{S,g}, Y) > Corr(S, Y)  iff  C_B < C_W * (sqrt(1 + V_{S,B} / V_{S,W}) - 1)
+    cb_attenuation_threshold = (
+        within_cov * (math.sqrt(1.0 + score_var_ratio) - 1.0)
+        if math.isfinite(score_var_ratio)
+        else float("nan")
+    )
+
     pooled_r = _safe_pearson(s, y)
+    cohort_centered_r = _safe_pearson(s_centered, y)
     pooled_rho = _safe_spearman(s, y)
     avg_within_rho = weighted_within_spearman / weight_sum if weight_sum > 0 else float("nan")
     sign_reversal = bool(math.isfinite(pooled_r) and total_cov < 0.0 and within_cov > 0.0)
+    variance_attenuation = bool(
+        math.isfinite(cb_attenuation_threshold)
+        and within_cov > 0.0
+        and between_cov < cb_attenuation_threshold
+    )
 
     return {
         "n": int(n),
@@ -101,7 +127,15 @@ def simpson_covariance_decomposition(
         "within_cov": within_cov,
         "between_cov": between_cov,
         "identity_error": abs(total_cov - (within_cov + between_cov)),
+        "total_score_var": total_score_var,
+        "within_score_var": within_score_var,
+        "between_score_var": between_score_var,
+        "score_var_identity_error": abs(total_score_var - (within_score_var + between_score_var)),
+        "score_var_ratio": score_var_ratio,
+        "cb_attenuation_threshold": cb_attenuation_threshold,
+        "variance_attenuation": variance_attenuation,
         "pooled_pearson_r": pooled_r,
+        "cohort_centered_pearson_r": cohort_centered_r,
         "pooled_spearman_rho": pooled_rho,
         "weighted_within_spearman_rho": avg_within_rho,
         "within_minus_pooled_spearman": (

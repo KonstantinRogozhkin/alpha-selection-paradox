@@ -27,7 +27,13 @@ import pandas as pd
 from scipy import stats
 
 from alpha_selection.metrics import effective_number_of_bets, portfolio_metrics
-from alpha_selection.selection import ALL_SELECTION_RULES, CandidateSummary, select_candidates
+from alpha_selection.selection import (
+    ALL_SELECTION_RULES,
+    CandidateSummary,
+    _greedy_cluster_select,
+    _within_cohort_zscore,
+    select_candidates,
+)
 from alpha_selection.statistics import (
     cscv_pbo,
     deflated_sharpe_ratio,
@@ -39,6 +45,8 @@ from alpha_selection.statistics import (
 COST_BPS_GRID: tuple[float, ...] = (0.0, 5.0, 10.0, 15.0, 20.0, 50.0)
 # Annualized all-in underlying leg friction (stock-level turnover + market impact + short borrow)
 ANNUAL_FRICTION_DRAG_BPS: tuple[float, ...] = (0.0, 100.0, 200.0, 300.0, 400.0)
+TARGET_ANN_VOL: float = 0.10
+CAUSAL_EXTENSION_RULES: tuple[str, ...] = ("causal_adaptive_raw", "causal_adaptive_res")
 
 
 def _parse_french_monthly_csv(zip_path: Path) -> pd.DataFrame:
@@ -127,6 +135,31 @@ def load_block2_datasets(
     return factors, ff6, signal_doc
 
 
+def _ols_factor_alpha_full(
+    y: np.ndarray,
+    x_bench: np.ndarray,
+) -> tuple[float, float, float, float, np.ndarray | None]:
+    """OLS regression of factor returns ``y`` on ``x_bench`` returning metrics plus factor betas."""
+    mask = np.isfinite(y) & np.all(np.isfinite(x_bench), axis=1)
+    yv = y[mask]
+    xv = x_bench[mask]
+    n = len(yv)
+    if n < 12 or float(np.std(yv, ddof=1)) <= 1e-12:
+        return float("nan"), float("nan"), float("nan"), float("nan"), None
+
+    design = np.column_stack([np.ones(n, dtype=np.float64), xv])
+    beta, *_ = np.linalg.lstsq(design, yv, rcond=None)
+    alpha_m = float(beta[0])
+    fitted = design @ beta
+    resid = yv - fitted
+    resid_sd = float(np.std(resid, ddof=design.shape[1]))
+    tot_var = float(np.var(yv, ddof=0))
+    res_var = float(np.var(resid, ddof=0))
+    r2 = float(np.clip(1.0 - res_var / tot_var, 0.0, 1.0)) if tot_var > 1e-18 else 0.0
+    ir = (alpha_m / resid_sd) * math.sqrt(12.0) if resid_sd > 1e-12 else 0.0
+    return alpha_m * 12.0, ir, r2, math.sqrt(r2), beta[1:]
+
+
 def ols_factor_alpha(
     y: np.ndarray,
     x_bench: np.ndarray,
@@ -139,24 +172,86 @@ def ols_factor_alpha(
     - ``r2`` is unadjusted R-squared against benchmark factors,
     - ``bench_corr`` is correlation between ``y`` and fitted benchmark projection ``sqrt(R^2)``.
     """
-    mask = np.isfinite(y) & np.all(np.isfinite(x_bench), axis=1)
-    yv = y[mask]
-    xv = x_bench[mask]
-    n = len(yv)
-    if n < 12 or float(np.std(yv, ddof=1)) <= 1e-12:
-        return float("nan"), float("nan"), float("nan"), float("nan")
+    ann_alpha, ir, r2, bcorr, _ = _ols_factor_alpha_full(y, x_bench)
+    return ann_alpha, ir, r2, bcorr
 
-    design = np.column_stack([np.ones(n, dtype=np.float64), xv])
-    beta, *_ = np.linalg.lstsq(design, yv, rcond=None)
-    alpha_m = float(beta[0])
-    fitted = design @ beta
-    resid = yv - fitted
-    resid_sd = float(np.std(resid, ddof=design.shape[1]))
-    tot_var = float(np.var(yv, ddof=0))
-    res_var = float(np.var(resid, ddof=0))
-    r2 = float(np.clip(1.0 - res_var / tot_var, 0.0, 1.0)) if tot_var > 1e-18 else 0.0
-    ir = (alpha_m / resid_sd) * math.sqrt(12.0) if resid_sd > 1e-12 else 0.0
-    return alpha_m * 12.0, ir, r2, math.sqrt(r2)
+
+def _monthly_rebal_signal_map(signal_doc: pd.DataFrame | None) -> dict[str, bool]:
+    """Return ``{acronym: is_monthly_rebalanced}`` from OpenSourceAP ``SignalDoc.csv``."""
+    if signal_doc is None or "Acronym" not in signal_doc.columns:
+        return {}
+    if "Portfolio Period" not in signal_doc.columns:
+        return {}
+    out: dict[str, bool] = {}
+    for _, row in signal_doc.dropna(subset=["Acronym", "Portfolio Period"]).iterrows():
+        try:
+            out[str(row["Acronym"])] = abs(float(row["Portfolio Period"]) - 1.0) < 1e-6
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _select_causal_adaptive(
+    candidates: list[CandidateSummary],
+    *,
+    corr_lookup: dict[tuple[str, str], float],
+    k: int,
+    use_norm: bool,
+    use_residual: bool,
+    rho_max: float = 0.65,
+    bench_corr_cap: float = 0.85,
+) -> tuple[tuple[str, ...], tuple[float, ...]]:
+    """Post-audit causal adaptive selector: lagged C_B < C_B* gate + cluster cap (no H4 gate)."""
+    pool = [c for c in candidates if not c.is_control] or list(candidates)
+    k_eff = min(k, len(pool))
+    attr = "dev_bmc" if use_residual else "dev_corr"
+    if use_norm:
+        zmap = _within_cohort_zscore(candidates, attr)
+        scores = {c.candidate_id: zmap[c.candidate_id] for c in pool}
+    else:
+        scores = {c.candidate_id: float(getattr(c, attr)) for c in pool}
+
+    eligible = [c for c in pool if abs(c.dev_bench_corr) <= bench_corr_cap]
+    if len(eligible) < k_eff:
+        eligible = list(pool)
+
+    ordered = sorted(eligible, key=lambda c: (-scores[c.candidate_id], c.candidate_id))
+    ordered_ids = [c.candidate_id for c in ordered]
+    selected = _greedy_cluster_select(ordered_ids, corr_lookup, k=k_eff, rho_max=rho_max)
+    weights = tuple(1.0 / len(selected) for _ in selected)
+    return tuple(selected), weights
+
+
+def _scale_to_target_vol(returns: np.ndarray, target_ann_vol: float = TARGET_ANN_VOL) -> np.ndarray:
+    """Scale monthly return series to an identical annualized volatility target."""
+    arr = np.asarray(returns, dtype=np.float64)
+    sd = float(np.std(arr, ddof=1))
+    ann_vol = sd * math.sqrt(12.0)
+    if not math.isfinite(ann_vol) or ann_vol <= 1e-12:
+        return arr.copy()
+    return arr * (target_ann_vol / ann_vol)
+
+
+def _eval_causal_lagged_gate(
+    hist_scores: list[float],
+    hist_outcomes: list[float],
+    hist_cohorts: list[str],
+    *,
+    min_obs: int = 150,
+    default_during_warmup: bool = False,
+) -> bool:
+    """Strictly causal ex-ante gate: normalize iff lagged C_B < C_B* = C_W*(sqrt(1+VSB/VSW)-1)."""
+    if len(hist_outcomes) < min_obs or len(set(hist_cohorts)) < 2:
+        return default_during_warmup
+    dec = simpson_covariance_decomposition(
+        np.asarray(hist_scores, dtype=np.float64),
+        np.asarray(hist_outcomes, dtype=np.float64),
+        np.asarray(hist_cohorts),
+    )
+    cw = float(dec["within_cov"])  # type: ignore[arg-type]
+    cb = float(dec["between_cov"])  # type: ignore[arg-type]
+    cb_star = float(dec["cb_attenuation_threshold"])  # type: ignore[arg-type]
+    return bool(math.isfinite(cb_star) and cw > 0.0 and cb < cb_star)
 
 
 def _vintage_cohort(first_valid_year: int) -> str:
@@ -179,6 +274,7 @@ def run_block2_backtest(
     factors_df: pd.DataFrame,
     ff6_df: pd.DataFrame,
     *,
+    signal_doc: pd.DataFrame | None = None,
     design: str = "2A_natural_vintage",
     start_oos_year: int = 1995,
     end_oos_year: int = 2025,
@@ -222,21 +318,32 @@ def run_block2_backtest(
     if len(oos_years) < 5:
         raise ValueError(f"Insufficient full OOS years in [{start_oos_year}, {end_oos_year}].")
 
+    all_eval_rules = ALL_SELECTION_RULES + CAUSAL_EXTENSION_RULES
+    monthly_map = _monthly_rebal_signal_map(signal_doc)
+
     # Accumulators for cross-sectional pooled Simpson diagnostics across all annual snapshots
     panel_records: list[dict[str, Any]] = []
     # Monthly OOS portfolio returns & turnover per (K, rule)
     port_returns: dict[int, dict[str, list[float]]] = {
-        k: {rule: [] for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
     }
     port_turnovers: dict[int, dict[str, list[float]]] = {
-        k: {rule: [] for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
     }
     prev_weights: dict[int, dict[str, dict[str, float]]] = {
-        k: {rule: {} for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: {} for rule in all_eval_rules} for k in k_values
     }
     neff_history: dict[int, dict[str, list[float]]] = {
-        k: {rule: [] for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
     }
+    monthly_rebal_history: dict[int, dict[str, list[float]]] = {
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
+    }
+    causal_norm_active: dict[str, list[int]] = {rule: [] for rule in CAUSAL_EXTENSION_RULES}
+    hist_raw_s: list[float] = []
+    hist_res_s: list[float] = []
+    hist_y: list[float] = []
+    hist_g: list[str] = []
     oos_months_all: list[pd.Timestamp] = []
 
     # Also track per-year factor-level OOS return matrix for CSCV-PBO
@@ -339,7 +446,9 @@ def run_block2_backtest(
                     continue
 
                 sr_dev = _sharpe_ann(r_dev_v)
-                _, ir_dev, _, bcorr_dev = ols_factor_alpha(r_dev_v, bm_dev_v)
+                _, ir_dev, r2_dev, bcorr_dev, dev_betas = _ols_factor_alpha_full(
+                    r_dev_v, bm_dev_v
+                )
                 if not (math.isfinite(sr_dev) and math.isfinite(ir_dev)):
                     continue
 
@@ -372,9 +481,13 @@ def run_block2_backtest(
 
                 # Record strictly post-selection OOS outcome for cross-sectional Simpson analysis
                 r_oos = fac_oos[col].to_numpy(dtype=np.float64)
+                bm_oos_arr = bm_oos.to_numpy(dtype=np.float64)
                 oos_sr = _sharpe_ann(r_oos)
-                oos_alpha_ann, oos_ir, _, _ = ols_factor_alpha(
-                    r_oos, bm_oos.to_numpy(dtype=np.float64)
+                oos_alpha_ann, oos_ir, _, _ = ols_factor_alpha(r_oos, bm_oos_arr)
+                oos_hedged_alpha_ann = (
+                    float(np.mean(r_oos - bm_oos_arr @ dev_betas) * 12.0)
+                    if dev_betas is not None
+                    else float("nan")
                 )
                 panel_records.append(
                     {
@@ -383,13 +496,25 @@ def run_block2_backtest(
                         "factor": col,
                         "dev_sharpe": sr_dev,
                         "dev_ff6_ir": ir_dev,
+                        "dev_r2": r2_dev,
                         "dev_bench_corr": bcorr_dev,
                         "oos_mean_ann": float(np.mean(r_oos) * 12.0),
                         "oos_sharpe": oos_sr,
                         "oos_ff6_alpha_ann": oos_alpha_ann,
                         "oos_ff6_ir": oos_ir,
+                        "oos_hedged_alpha_ann": oos_hedged_alpha_ann,
                     }
                 )
+
+        # Strictly causal ex-ante adaptive gate decision BEFORE seeing year yr OOS outcomes
+        use_norm_raw = _eval_causal_lagged_gate(
+            hist_raw_s, hist_y, hist_g, min_obs=150, default_during_warmup=False
+        )
+        use_norm_res = _eval_causal_lagged_gate(
+            hist_res_s, hist_y, hist_g, min_obs=150, default_during_warmup=False
+        )
+        causal_norm_active["causal_adaptive_raw"].append(int(use_norm_raw))
+        causal_norm_active["causal_adaptive_res"].append(int(use_norm_res))
 
         # Pairwise correlation matrix on trailing 36m DEV returns (strictly pre-OOS!)
         dev_corr_df = pd.DataFrame(dev_ret_for_corr).corr(method="spearman").fillna(0.0)
@@ -400,20 +525,33 @@ def run_block2_backtest(
             for j, cj in enumerate(cols_c):
                 corr_lookup[(ci, cj)] = float(mat_c[i, j])
 
-        # Execute every pre-registered selection rule at every K and simulate real monthly returns
+        # Execute every frozen rule + causal extension at every K and simulate monthly returns
         for k in k_values:
-            for rule in ALL_SELECTION_RULES:
-                sel = select_candidates(
-                    summaries,
-                    rule=rule,
-                    k=k,
-                    dev_corr_matrix=corr_lookup,
-                    rho_max=0.65,  # tighter diversity threshold for factor portfolios
-                    bench_corr_cap=0.85,
-                )
+            for rule in all_eval_rules:
+                if rule in ALL_SELECTION_RULES:
+                    sel = select_candidates(
+                        summaries,
+                        rule=rule,
+                        k=k,
+                        dev_corr_matrix=corr_lookup,
+                        rho_max=0.65,
+                        bench_corr_cap=0.85,
+                    )
+                    sel_ids_t, sel_wts_t = sel.selected_ids, sel.weights
+                else:
+                    is_res = rule == "causal_adaptive_res"
+                    sel_ids_t, sel_wts_t = _select_causal_adaptive(
+                        summaries,
+                        corr_lookup=corr_lookup,
+                        k=k,
+                        use_norm=use_norm_res if is_res else use_norm_raw,
+                        use_residual=is_res,
+                        rho_max=0.65,
+                        bench_corr_cap=0.85,
+                    )
                 # Map selected candidate IDs to underlying factor weights (merging duplicates)
                 new_w: dict[str, float] = {}
-                for cid, wt in zip(sel.selected_ids, sel.weights, strict=True):
+                for cid, wt in zip(sel_ids_t, sel_wts_t, strict=True):
                     fn = cid_to_factor[cid]
                     new_w[fn] = new_w.get(fn, 0.0) + float(wt)
                 tot_w = sum(new_w.values())
@@ -429,7 +567,7 @@ def run_block2_backtest(
                 prev_weights[k][rule] = new_w
 
                 # Effective independent bets of selected portfolio on trailing 36m correlation
-                sel_ids = list(sel.selected_ids)
+                sel_ids = list(sel_ids_t)
                 r_sub = np.eye(len(sel_ids), dtype=np.float64)
                 for i in range(len(sel_ids)):
                     for j in range(len(sel_ids)):
@@ -437,9 +575,18 @@ def run_block2_backtest(
                             (sel_ids[i], sel_ids[j]), 1.0 if i == j else 0.0
                         )
                 neff_val = effective_number_of_bets(
-                    r_sub, weights=np.asarray(sel.weights, dtype=np.float64)
+                    r_sub, weights=np.asarray(sel_wts_t, dtype=np.float64)
                 )["n_eff_bets"]
                 neff_history[k][rule].append(neff_val)
+
+                # Track fraction of weight allocated to monthly-rebalanced signals
+                known_w = sum(wt for fn, wt in new_w.items() if fn in monthly_map)
+                if known_w > 1e-12:
+                    m_share = (
+                        sum(wt for fn, wt in new_w.items() if monthly_map.get(fn, False))
+                        / known_w
+                    )
+                    monthly_rebal_history[k][rule].append(float(m_share))
 
                 # Simulate 12 monthly OOS returns for year yr
                 sel_factors = list(new_w.keys())
@@ -449,8 +596,15 @@ def run_block2_backtest(
 
                 for m_idx in range(12):
                     port_returns[k][rule].append(float(monthly_r[m_idx]))
-                    # Annual rebalance turnover hits month 0; plus monthly factor-rebalance baseline
                     port_turnovers[k][rule].append(float(rebal_to if m_idx == 0 else 0.0))
+
+        # Update causal lagged history ONLY AFTER year yr OOS returns have been realized
+        for rec in panel_records:
+            if rec["year"] == yr and math.isfinite(rec["oos_ff6_alpha_ann"]):
+                hist_raw_s.append(float(rec["dev_sharpe"]))
+                hist_res_s.append(float(rec["dev_ff6_ir"]))
+                hist_y.append(float(rec["oos_ff6_alpha_ann"]))
+                hist_g.append(str(rec["cohort"]))
 
     return _finalize_block2_results(
         design=design,
@@ -464,7 +618,10 @@ def run_block2_backtest(
         port_returns=port_returns,
         port_turnovers=port_turnovers,
         neff_history=neff_history,
+        monthly_rebal_history=monthly_rebal_history,
+        causal_norm_active=causal_norm_active,
         cohort_weight_history=None,
+        pitch_share_by_year=None,
         k_values=k_values,
         n_boot=n_boot,
         seed=seed,
@@ -485,7 +642,10 @@ def _finalize_block2_results(
     port_returns: dict[int, dict[str, list[float]]],
     port_turnovers: dict[int, dict[str, list[float]]],
     neff_history: dict[int, dict[str, list[float]]],
+    monthly_rebal_history: dict[int, dict[str, list[float]]],
+    causal_norm_active: dict[str, list[int]],
     cohort_weight_history: dict[int, dict[str, dict[str, list[float]]]] | None,
+    pitch_share_by_year: dict[str, float] | None,
     k_values: tuple[int, ...],
     n_boot: int,
     seed: int,
@@ -555,12 +715,18 @@ def _finalize_block2_results(
     # Full search space: N_factors * N_rules * N_k_grid (conservative upper bound on trials)
     n_trials_strict = int(fac.shape[1]) * len(ALL_SELECTION_RULES) * max(len(k_values), 1)
 
+    all_eval_rules = ALL_SELECTION_RULES + CAUSAL_EXTENSION_RULES
+    oos_month_years = np.asarray([m.year for m in oos_months_all], dtype=np.int64)
+    active_2c_mask = oos_month_years <= 2016
+
     for k in k_values:
         k_out: dict[str, Any] = {}
         series_map: dict[str, np.ndarray] = {}
         series_map_net200: dict[str, np.ndarray] = {}
+        series_map_vm_net200: dict[str, np.ndarray] = {}
+        series_map_vm_net100: dict[str, np.ndarray] = {}
 
-        for rule in ALL_SELECTION_RULES:
+        for rule in all_eval_rules:
             r_arr = np.asarray(port_returns[k][rule], dtype=np.float64)
             to_arr = np.asarray(port_turnovers[k][rule], dtype=np.float64)
             series_map[rule] = r_arr
@@ -573,7 +739,7 @@ def _finalize_block2_results(
             }
             # Net returns after 15 bps one-way meta-rebalancing turnover
             r_net15 = r_arr - to_arr * (15.0 / 10_000.0)
-            # All-in implementation & short-borrow friction stress grid (0..400 bps/yr)
+            # Raw (unscaled) all-in drag stress grid (kept for completeness)
             impl_stress: dict[str, Any] = {}
             for drag_bps in ANNUAL_FRICTION_DRAG_BPS:
                 r_stressed = r_net15 - (drag_bps / 10_000.0) / 12.0
@@ -593,11 +759,34 @@ def _finalize_block2_results(
                 }
             series_map_net200[rule] = r_net15 - (200.0 / 10_000.0) / 12.0
 
+            # Volatility-matched (10% annualized vol) risk-normalized implementation stress
+            # Eliminates leverage mismatch when comparing low-vol 1/N against concentrated Top-K
+            r_vm_base = _scale_to_target_vol(r_net15, TARGET_ANN_VOL)
+            vol_matched_stress: dict[str, Any] = {}
+            for drag_bps in ANNUAL_FRICTION_DRAG_BPS:
+                r_vm = r_vm_base - (drag_bps / 10_000.0) / 12.0
+                pm_vm = portfolio_metrics(r_vm, turnover=None, cost_bps=0.0, periods_per_year=12)
+                dsr_vm = deflated_sharpe_ratio(
+                    r_vm,
+                    n_trials=n_trials_strict,
+                    periods_per_year=12,
+                    trial_sr_std=empirical_trial_sr_std,
+                )
+                vol_matched_stress[f"{int(drag_bps)}bps_yr"] = {
+                    **pm_vm,
+                    "annual_drag_bps": float(drag_bps),
+                    "target_ann_vol": TARGET_ANN_VOL,
+                    "dsr_strict": dsr_vm,
+                }
+            series_map_vm_net200[rule] = r_vm_base - (200.0 / 10_000.0) / 12.0
+            series_map_vm_net100[rule] = r_vm_base - (100.0 / 10_000.0) / 12.0
+
             # Break-even annualized all-in borrow+impact drag (bps/yr) on top of 15 bps meta-cost
             ann_mean_net15 = float(np.mean(r_net15) * 12.0)
             ann_vol_net15 = float(np.std(r_net15, ddof=1) * math.sqrt(12.0))
             breakeven_drag_bps_yr = ann_mean_net15 * 10_000.0
             breakeven_drag_sr05_bps_yr = (ann_mean_net15 - 0.5 * ann_vol_net15) * 10_000.0
+            breakeven_vm_drag_bps_yr = float(np.mean(r_vm_base) * 12.0 * 10_000.0)
 
             mean_to = float(np.mean(to_arr))
             breakeven_bps = (
@@ -614,19 +803,25 @@ def _finalize_block2_results(
             )
             dsr = deflated_sharpe_ratio(r_arr, n_trials=int(fac.shape[1]), periods_per_year=12)
             dsr_strict_net200 = impl_stress["200bps_yr"]["dsr_strict"]
+            m_hist = monthly_rebal_history[k][rule]
+            mean_monthly_share = float(np.mean(m_hist)) if m_hist else float("nan")
 
             entry: dict[str, Any] = {
                 "n_months": int(len(r_arr)),
+                "is_post_audit_causal_extension": rule in CAUSAL_EXTENSION_RULES,
                 "gross": cost_sweep["0bps"],
                 "cost_sweep": cost_sweep,
                 "implementation_stress": impl_stress,
+                "vol_matched_stress": vol_matched_stress,
                 "breakeven_cost_bps": breakeven_bps,
                 "breakeven_annual_drag_bps": breakeven_drag_bps_yr,
                 "breakeven_annual_drag_sr05_bps": breakeven_drag_sr05_bps_yr,
+                "breakeven_vol_matched_drag_bps": breakeven_vm_drag_bps_yr,
                 "ff6_alpha_ann": ff6_alpha,
                 "ff6_ir": ff6_ir,
                 "ff6_r2": ff6_r2,
                 "mean_n_eff_bets": float(np.mean(neff_history[k][rule])),
+                "mean_monthly_rebal_signal_share": mean_monthly_share,
                 "sharpe_block_bootstrap_ci": sr_ci,
                 "dsr": dsr,
                 "dsr_strict_net200": dsr_strict_net200,
@@ -635,11 +830,18 @@ def _finalize_block2_results(
                     "empirical_trial_sr_std_ann": empirical_trial_sr_std,
                 },
             }
+            if rule in CAUSAL_EXTENSION_RULES:
+                entry["n_years_norm_active"] = int(sum(causal_norm_active[rule]))
+                entry["n_years_total"] = int(len(causal_norm_active[rule]))
             if cohort_weight_history is not None:
                 entry["mean_cohort_weights"] = {
                     coh: float(np.mean(vals))
                     for coh, vals in cohort_weight_history[k][rule].items()
                 }
+                if int(active_2c_mask.sum()) >= 24:
+                    entry["active_overlap_2000_2016_sharpe"] = _sharpe_ann(
+                        r_net15[active_2c_mask]
+                    )
             k_out[rule] = entry
 
         k_out["_tests"] = {
@@ -678,6 +880,31 @@ def _finalize_block2_results(
                 series_map_net200["naive_pooled_bmc"],
                 periods_per_year=12,
             ),
+            "ledoit_wolf_proposed_vs_equal_all_volmatched_net200": ledoit_wolf_sharpe_test(
+                series_map_vm_net200["proposed_full"],
+                series_map_vm_net200["equal_all"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_proposed_vs_equal_all_netting_half_drag": ledoit_wolf_sharpe_test(
+                series_map_vm_net200["proposed_full"],
+                series_map_vm_net100["equal_all"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_proposed_vs_naive_bmc_volmatched_net200": ledoit_wolf_sharpe_test(
+                series_map_vm_net200["proposed_full"],
+                series_map_vm_net200["naive_pooled_bmc"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_causal_res_vs_equal_all": ledoit_wolf_sharpe_test(
+                series_map["causal_adaptive_res"],
+                series_map["equal_all"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_causal_res_vs_proposed_full": ledoit_wolf_sharpe_test(
+                series_map["causal_adaptive_res"],
+                series_map["proposed_full"],
+                periods_per_year=12,
+            ),
         }
         selector_summaries[f"K={k}"] = k_out
 
@@ -691,7 +918,7 @@ def _finalize_block2_results(
             seed=seed,
         )
 
-    prop2_tertiles: list[dict[str, float]] = []
+    prop2_tertiles: list[dict[str, Any]] = []
     bc_arr = panel_df["dev_bench_corr"].to_numpy(dtype=np.float64)
     edges = np.quantile(bc_arr, [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0])
     for q_idx in range(3):
@@ -701,14 +928,67 @@ def _finalize_block2_results(
             sub = panel_df.loc[m]
             r_alpha = float(stats.spearmanr(sub["dev_ff6_ir"], sub["oos_ff6_alpha_ann"]).statistic)
             r_sr = float(stats.spearmanr(sub["dev_sharpe"], sub["oos_ff6_alpha_ann"]).statistic)
+            r_ir_ir = float(stats.spearmanr(sub["dev_ff6_ir"], sub["oos_ff6_ir"]).statistic)
+            r_sr_ir = float(stats.spearmanr(sub["dev_sharpe"], sub["oos_ff6_ir"]).statistic)
+            hedged_sub = sub.dropna(subset=["oos_hedged_alpha_ann"])
+            r_ir_hedged = (
+                float(
+                    stats.spearmanr(
+                        hedged_sub["dev_ff6_ir"], hedged_sub["oos_hedged_alpha_ann"]
+                    ).statistic
+                )
+                if len(hedged_sub) >= 20
+                else float("nan")
+            )
+            r_sr_hedged = (
+                float(
+                    stats.spearmanr(
+                        hedged_sub["dev_sharpe"], hedged_sub["oos_hedged_alpha_ann"]
+                    ).statistic
+                )
+                if len(hedged_sub) >= 20
+                else float("nan")
+            )
+            sub_yrs = np.sort(sub["year"].unique())
+
+            def _sr_minus_ir(ys: np.ndarray, df_sub: pd.DataFrame = sub) -> float:
+                parts = [df_sub.loc[df_sub["year"] == int(y)] for y in ys]
+                cat = pd.concat(parts, ignore_index=True)
+                return float(
+                    stats.spearmanr(cat["dev_sharpe"], cat["oos_ff6_alpha_ann"]).statistic
+                    - stats.spearmanr(cat["dev_ff6_ir"], cat["oos_ff6_alpha_ann"]).statistic
+                )
+
+            diff_ci = time_block_bootstrap_ci(
+                sub_yrs,
+                _sr_minus_ir,
+                mean_block_len=4.0,
+                n_boot=min(n_boot, 500),
+                seed=seed + 50 + q_idx,
+            )
+            se_d = float(diff_ci["se"])
+            pt_d = float(diff_ci["point"])
+            p_two = (
+                float(2.0 * (1.0 - stats.norm.cdf(abs(pt_d) / se_d)))
+                if math.isfinite(se_d) and se_d > 1e-12
+                else float("nan")
+            )
             prop2_tertiles.append(
                 {
                     "tertile": float(q_idx + 1),
                     "n": float(len(sub)),
+                    "mean_r2": float(sub["dev_r2"].mean()) if "dev_r2" in sub else float("nan"),
                     "mean_bench_corr": float(np.mean(bc_arr[m])),
                     "mean_vif": float(np.mean(1.0 / np.clip(1.0 - bc_arr[m] ** 2, 1e-4, 1.0))),
                     "spearman_dev_ff6_ir_oos_alpha": r_alpha,
                     "spearman_dev_sharpe_oos_alpha": r_sr,
+                    "spearman_dev_ff6_ir_oos_ir": r_ir_ir,
+                    "spearman_dev_sharpe_oos_ir": r_sr_ir,
+                    "spearman_dev_ff6_ir_oos_hedged_alpha": r_ir_hedged,
+                    "spearman_dev_sharpe_oos_hedged_alpha": r_sr_hedged,
+                    "sr_minus_ir_vs_oos_alpha_ci_low": float(diff_ci["ci_low"]),
+                    "sr_minus_ir_vs_oos_alpha_ci_high": float(diff_ci["ci_high"]),
+                    "sr_minus_ir_vs_oos_alpha_p_two_sided": p_two,
                 }
             )
 
@@ -750,10 +1030,13 @@ def _finalize_block2_results(
                     "cohort_zscore_corr",
                     "ablation_use_bmc",
                     "proposed_full",
+                    "causal_adaptive_raw",
+                    "causal_adaptive_res",
                 )
             }
             for k in k_values
         },
+        "pitch_share_by_year": pitch_share_by_year,
         "oos_months": [m.strftime("%Y-%m-%d") for m in oos_months_all],
         "summary_meta": asdict(last_summary) if last_summary is not None else None,
     }
@@ -811,23 +1094,35 @@ def run_block2_pitch_vs_live(
     if len(oos_years) < 5:
         raise ValueError(f"Insufficient full OOS years in [{start_oos_year}, {end_oos_year}].")
 
+    all_eval_rules = ALL_SELECTION_RULES + CAUSAL_EXTENSION_RULES
+    monthly_map = _monthly_rebal_signal_map(signal_doc)
+
     panel_records: list[dict[str, Any]] = []
     port_returns: dict[int, dict[str, list[float]]] = {
-        k: {rule: [] for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
     }
     port_turnovers: dict[int, dict[str, list[float]]] = {
-        k: {rule: [] for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
     }
     prev_weights: dict[int, dict[str, dict[str, float]]] = {
-        k: {rule: {} for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: {} for rule in all_eval_rules} for k in k_values
     }
     neff_history: dict[int, dict[str, list[float]]] = {
-        k: {rule: [] for rule in ALL_SELECTION_RULES} for k in k_values
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
     }
+    monthly_rebal_history: dict[int, dict[str, list[float]]] = {
+        k: {rule: [] for rule in all_eval_rules} for k in k_values
+    }
+    causal_norm_active: dict[str, list[int]] = {rule: [] for rule in CAUSAL_EXTENSION_RULES}
+    hist_raw_s: list[float] = []
+    hist_res_s: list[float] = []
+    hist_y: list[float] = []
+    hist_g: list[str] = []
+    pitch_share_by_year: dict[str, float] = {}
     cohort_weight_history: dict[int, dict[str, dict[str, list[float]]]] = {
         k: {
             rule: {"new_pitch_insample": [], "postpub_live": []}
-            for rule in ALL_SELECTION_RULES
+            for rule in all_eval_rules
         }
         for k in k_values
     }
@@ -879,7 +1174,7 @@ def run_block2_pitch_vs_live(
             r_dev_v = r_dev[vm]
             bm_dev_v = bm.loc[dm].to_numpy(dtype=np.float64)[vm]
             sr_dev = _sharpe_ann(r_dev_v)
-            _, ir_dev, _, bcorr_dev = ols_factor_alpha(r_dev_v, bm_dev_v)
+            _, ir_dev, r2_dev, bcorr_dev, dev_betas = _ols_factor_alpha_full(r_dev_v, bm_dev_v)
             if not (math.isfinite(sr_dev) and math.isfinite(ir_dev)):
                 continue
 
@@ -908,6 +1203,11 @@ def run_block2_pitch_vs_live(
 
             oos_sr = _sharpe_ann(r_oos)
             oos_alpha_ann, oos_ir, _, _ = ols_factor_alpha(r_oos, bm_oos_arr)
+            oos_hedged_alpha_ann = (
+                float(np.mean(r_oos - bm_oos_arr @ dev_betas) * 12.0)
+                if dev_betas is not None
+                else float("nan")
+            )
             if math.isfinite(oos_alpha_ann):
                 panel_records.append(
                     {
@@ -916,16 +1216,39 @@ def run_block2_pitch_vs_live(
                         "factor": col,
                         "dev_sharpe": sr_dev,
                         "dev_ff6_ir": ir_dev,
+                        "dev_r2": r2_dev,
                         "dev_bench_corr": bcorr_dev if math.isfinite(bcorr_dev) else 0.0,
                         "oos_mean_ann": float(np.mean(r_oos) * 12.0),
                         "oos_sharpe": oos_sr,
                         "oos_ff6_alpha_ann": oos_alpha_ann,
                         "oos_ff6_ir": oos_ir,
+                        "oos_hedged_alpha_ann": oos_hedged_alpha_ann,
                     }
                 )
 
         if len(summaries) < max(k_values) + 5:
             continue
+
+        n_pitch_yr = len(coh_stats["new_pitch_insample"])
+        n_live_yr = len(coh_stats["postpub_live"])
+        pitch_share_by_year[str(yr)] = float(n_pitch_yr / max(n_pitch_yr + n_live_yr, 1))
+        both_large = n_pitch_yr >= 15 and n_live_yr >= 15
+
+        # Strictly causal ex-ante gate: require >=15 factors per cohort (avoids tiny-cohort
+        # z-score amplification in 2018-2020) and lagged C_B < C_B* (warm-up default True under
+        # observable pitch-vs-live protocol mismatch)
+        if not both_large:
+            use_norm_raw = False
+            use_norm_res = False
+        else:
+            use_norm_raw = _eval_causal_lagged_gate(
+                hist_raw_s, hist_y, hist_g, min_obs=150, default_during_warmup=True
+            )
+            use_norm_res = _eval_causal_lagged_gate(
+                hist_res_s, hist_y, hist_g, min_obs=150, default_during_warmup=True
+            )
+        causal_norm_active["causal_adaptive_raw"].append(int(use_norm_raw))
+        causal_norm_active["causal_adaptive_res"].append(int(use_norm_res))
 
         for coh_name, vals in coh_stats.items():
             if vals:
@@ -956,18 +1279,31 @@ def run_block2_pitch_vs_live(
                 corr_lookup[(ci, cj)] = float(mat_c[i, j])
 
         for k in k_values:
-            for rule in ALL_SELECTION_RULES:
-                sel = select_candidates(
-                    summaries,
-                    rule=rule,
-                    k=k,
-                    dev_corr_matrix=corr_lookup,
-                    rho_max=0.65,
-                    bench_corr_cap=0.85,
-                )
+            for rule in all_eval_rules:
+                if rule in ALL_SELECTION_RULES:
+                    sel = select_candidates(
+                        summaries,
+                        rule=rule,
+                        k=k,
+                        dev_corr_matrix=corr_lookup,
+                        rho_max=0.65,
+                        bench_corr_cap=0.85,
+                    )
+                    sel_ids_t, sel_wts_t = sel.selected_ids, sel.weights
+                else:
+                    is_res = rule == "causal_adaptive_res"
+                    sel_ids_t, sel_wts_t = _select_causal_adaptive(
+                        summaries,
+                        corr_lookup=corr_lookup,
+                        k=k,
+                        use_norm=use_norm_res if is_res else use_norm_raw,
+                        use_residual=is_res,
+                        rho_max=0.65,
+                        bench_corr_cap=0.85,
+                    )
                 new_w: dict[str, float] = {}
                 coh_w = {"new_pitch_insample": 0.0, "postpub_live": 0.0}
-                for cid, wt in zip(sel.selected_ids, sel.weights, strict=True):
+                for cid, wt in zip(sel_ids_t, sel_wts_t, strict=True):
                     fn = cid_to_factor[cid]
                     new_w[fn] = new_w.get(fn, 0.0) + float(wt)
                     coh_w[cid_to_cohort[cid]] += float(wt)
@@ -984,7 +1320,7 @@ def run_block2_pitch_vs_live(
                 )
                 prev_weights[k][rule] = new_w
 
-                sel_ids = list(sel.selected_ids)
+                sel_ids = list(sel_ids_t)
                 r_sub = np.eye(len(sel_ids), dtype=np.float64)
                 for i in range(len(sel_ids)):
                     for j in range(len(sel_ids)):
@@ -993,9 +1329,17 @@ def run_block2_pitch_vs_live(
                         )
                 neff_history[k][rule].append(
                     effective_number_of_bets(
-                        r_sub, weights=np.asarray(sel.weights, dtype=np.float64)
+                        r_sub, weights=np.asarray(sel_wts_t, dtype=np.float64)
                     )["n_eff_bets"]
                 )
+
+                known_w = sum(wt for fn, wt in new_w.items() if fn in monthly_map)
+                if known_w > 1e-12:
+                    m_share = (
+                        sum(wt for fn, wt in new_w.items() if monthly_map.get(fn, False))
+                        / known_w
+                    )
+                    monthly_rebal_history[k][rule].append(float(m_share))
 
                 sel_factors = list(new_w.keys())
                 sel_w_vec = np.asarray([new_w[fn] for fn in sel_factors], dtype=np.float64)
@@ -1003,6 +1347,15 @@ def run_block2_pitch_vs_live(
                 for m_idx in range(12):
                     port_returns[k][rule].append(float(monthly_r[m_idx]))
                     port_turnovers[k][rule].append(float(rebal_to if m_idx == 0 else 0.0))
+
+        # Update causal lagged history ONLY AFTER year yr completes and only when both cohorts exist
+        if both_large:
+            for rec in panel_records:
+                if rec["year"] == yr and math.isfinite(rec["oos_ff6_alpha_ann"]):
+                    hist_raw_s.append(float(rec["dev_sharpe"]))
+                    hist_res_s.append(float(rec["dev_ff6_ir"]))
+                    hist_y.append(float(rec["oos_ff6_alpha_ann"]))
+                    hist_g.append(str(rec["cohort"]))
 
     full_oos_mask = (common_idx.year >= valid_oos_years[0]) & (
         common_idx.year <= valid_oos_years[-1]
@@ -1019,7 +1372,10 @@ def run_block2_pitch_vs_live(
         port_returns=port_returns,
         port_turnovers=port_turnovers,
         neff_history=neff_history,
+        monthly_rebal_history=monthly_rebal_history,
+        causal_norm_active=causal_norm_active,
         cohort_weight_history=cohort_weight_history,
+        pitch_share_by_year=pitch_share_by_year,
         k_values=k_values,
         n_boot=n_boot,
         seed=seed,

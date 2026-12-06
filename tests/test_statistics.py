@@ -30,12 +30,41 @@ def test_simpson_covariance_identity_and_reversal() -> None:
 
     dec = simpson_covariance_decomposition(s, y, g)
     assert dec["identity_error"] < 1e-14
+    assert dec["score_var_identity_error"] < 1e-14
     assert dec["within_cov"] > 0.0
     assert dec["between_cov"] < 0.0
     assert dec["total_cov"] < 0.0
     assert dec["sign_reversal"] is True
+    assert dec["variance_attenuation"] is True
     assert dec["pooled_spearman_rho"] < 0.0
     assert dec["weighted_within_spearman_rho"] > 0.4
+
+
+def test_simpson_variance_attenuation_when_cb_is_zero() -> None:
+    """Verify Proposition 1 attenuation hurdle C_B* even when C_B == 0 and V_{S,B} > 0."""
+    rng = np.random.default_rng(17)
+    n_g = 80
+    # Inflated Cohort A (mean S = 2.0) vs Cohort B (mean S = 0.5), identical mean OOS Y = 1.0
+    s_a = rng.normal(0.0, 0.3, size=n_g)
+    s_a = s_a - np.mean(s_a) + 2.0
+    s_b = rng.normal(0.0, 0.3, size=n_g)
+    s_b = s_b - np.mean(s_b) + 0.5
+    y_a = 1.0 + 0.6 * (s_a - 2.0) + rng.normal(0.0, 0.1, size=n_g)
+    y_a = y_a - np.mean(y_a) + 1.0
+    y_b = 1.0 + 0.6 * (s_b - 0.5) + rng.normal(0.0, 0.1, size=n_g)
+    y_b = y_b - np.mean(y_b) + 1.0
+
+    dec = simpson_covariance_decomposition(
+        np.concatenate([s_a, s_b]),
+        np.concatenate([y_a, y_b]),
+        np.array(["A"] * n_g + ["B"] * n_g),
+    )
+    assert dec["identity_error"] < 1e-14
+    assert dec["score_var_identity_error"] < 1e-14
+    assert abs(float(dec["between_cov"])) < 1e-14  # C_B == 0
+    assert float(dec["cb_attenuation_threshold"]) > 0.0
+    assert dec["variance_attenuation"] is True
+    assert float(dec["cohort_centered_pearson_r"]) > float(dec["pooled_pearson_r"]) + 0.3
 
 
 def test_time_block_bootstrap_and_ledoit_wolf() -> None:
