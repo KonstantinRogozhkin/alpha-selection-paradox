@@ -57,12 +57,16 @@ def main() -> None:
     scan_files = [
         root / "README.md",
         root / "PROTOCOL.md",
+        root / "PROTOCOL_ADDENDUM.md",
         root / "Makefile",
         root / "pyproject.toml",
         root / "results/block0_scorer_parity.json",
         root / "results/block1/full/block1_full_results.json",
+        root / "results/block1/full/block1_v3_diagnostics.json",
         root / "results/block2/data_manifest.json",
         root / "results/block2/block2_results.json",
+        root / "results/block2/pit_audit_diff.json",
+        root / "results/monte_carlo_validation.json",
     ]
     for sd in scan_dirs:
         p = root / sd
@@ -115,6 +119,25 @@ def main() -> None:
             )
     elif args.require_full_block1:
         violations.append("[MISSING] results/block1/full/block1_full_results.json")
+
+    for extra_rel in (
+        "results/block1/full/block1_v3_diagnostics.json",
+        "results/monte_carlo_validation.json",
+    ):
+        ep = root / extra_rel
+        if ep.exists():
+            ed = json.loads(ep.read_text())
+            e_sha = ed.get("provenance", {}).get("protocol_sha256")
+            if e_sha != proto_sha:
+                violations.append(
+                    f"[HASH] {extra_rel} protocol_sha256 ({e_sha}) != PROTOCOL.md ({proto_sha})"
+                )
+        elif args.require_full_block1:
+            violations.append(f"[MISSING] {extra_rel}")
+
+    pit_path = root / "results/block2/pit_audit_diff.json"
+    if not pit_path.exists():
+        violations.append("[MISSING] results/block2/pit_audit_diff.json")
 
     # 3. Verify all \input, \includegraphics targets, and zero placeholders in main.tex
     main_tex = root / "paper/main.tex"

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "alpha-selection-paradox"
 version = "0.1.0"
-description = "Reproducible empirical package for 'When Better Backtests Pick Worse Models: Simpson's Paradox, Benchmark-Error Overfitting, and Robust Alpha Selection'"
+description = "Reproducible empirical package for 'The Alpha Selection Paradox: Cross-Cohort Ranking Bias and Adaptive Score Calibration in Quantitative Finance'"
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }

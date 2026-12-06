@@ -1,40 +1,68 @@
 \begin{table}[htbp]
 \centering
-\caption{Block 1 Out-of-Sample Selector Performance and Full Ablation Ladder (Design 1A, 5 Annual Windows, 2021--2026)}
+\caption{Complete Block 1 Selector \& Ablation Tables for Both Design 1A and Design 1B (5 Annual Windows, 2021--2026; Scope = 105 Non-Control Models; FPR = Share of Selected Models With $\mathrm{OOS\;BMC} \le 0$; Lo-SR Divides Naive $\sqrt{52}$ Sharpe by NW-12 Factor 2.56$\times$)}
 \label{tab:block1_selectors}
-\scriptsize
+\tiny
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{lccccccc}
+\begin{tabular}{lcccccccc}
 \toprule
-Selection Rule & Mean BMC & Worst Win. & BMC Sharpe & OOS CORR & FPR & $N_{\mathrm{eff}}$ & DSR \\
+Selection Rule & Mean BMC & Worst Win. & Naive SR & Lo-SR & OOS CORR & FPR & $N_{\mathrm{eff}}$ & DSR \\
 \midrule
-\multicolumn{8}{l}{\textit{Design 1A Staggered Cohorts (K=5; Mean Universe CSCV PBO = 0.094)}} \\
-\quad Equal-Weight (1/N) & -0.00195 & -0.00828 & -1.66 & +0.0178 & 56.8\% & 2.94 & 0.013 \\
-\quad Naive Pooled Residual & -0.00042 & -0.01552 & -0.03 & +0.0208 & 44.0\% & 2.51 & 0.401 \\
-\quad \textbf{Naive Pooled Raw} & +0.00210 & -0.00366 & +2.14 & +0.0274 & 36.0\% & 1.39 & 0.489 \\
-\quad Control-Centered (Residual) & +0.00232 & -0.00262 & +1.41 & +0.0218 & 32.0\% & 2.88 & 0.443 \\
-\quad Control-Centered (Raw) & +0.00178 & -0.00287 & +1.77 & +0.0267 & 32.0\% & 1.77 & 0.322 \\
-\quad Cohort Z-Score (Raw) & +0.00117 & -0.00287 & +1.12 & +0.0270 & 40.0\% & 1.72 & 0.255 \\
-\quad Cohort Percentile (Raw) & +0.00272 & -0.00088 & +2.71 & +0.0289 & 32.0\% & 1.57 & 0.506 \\
-\quad Proposed (Residual Signal) & +0.00191 & -0.00071 & +1.48 & +0.0264 & 32.0\% & 2.50 & 0.341 \\
-\quad Ablation: No Cohort Norm & +0.00210 & -0.00366 & +2.14 & +0.0274 & 36.0\% & 1.39 & 0.489 \\
-\quad Ablation: No Stability Gate & +0.00117 & -0.00287 & +1.12 & +0.0270 & 40.0\% & 1.72 & 0.255 \\
-\quad Ablation: No Cluster Cap & +0.00148 & -0.00287 & +1.41 & +0.0273 & 36.0\% & 1.63 & 0.368 \\
-\quad \textbf{Proposed Full Selector} & +0.00148 & -0.00287 & +1.41 & +0.0273 & 36.0\% & 1.63 & 0.368 \\
-\addlinespace[3pt]
-\multicolumn{8}{l}{\textit{Design 1A Staggered Cohorts (K=10; Mean Universe CSCV PBO = 0.094)}} \\
-\quad Equal-Weight (1/N) & -0.00195 & -0.00828 & -1.66 & +0.0178 & 56.8\% & 2.94 & 0.013 \\
-\quad Naive Pooled Residual & -0.00127 & -0.01613 & -0.11 & +0.0205 & 50.0\% & 2.60 & 0.360 \\
-\quad \textbf{Naive Pooled Raw} & +0.00070 & -0.00414 & +1.15 & +0.0256 & 50.0\% & 1.56 & 0.426 \\
-\quad Control-Centered (Residual) & +0.00157 & -0.00796 & +0.95 & +0.0243 & 40.0\% & 3.13 & 0.476 \\
-\quad Control-Centered (Raw) & +0.00025 & -0.00919 & +0.25 & +0.0251 & 44.0\% & 1.86 & 0.339 \\
-\quad Cohort Z-Score (Raw) & +0.00122 & -0.00499 & +1.04 & +0.0270 & 44.0\% & 1.90 & 0.390 \\
-\quad Cohort Percentile (Raw) & +0.00100 & -0.00499 & +1.01 & +0.0267 & 46.0\% & 1.86 & 0.352 \\
-\quad Proposed (Residual Signal) & +0.00184 & -0.00331 & +1.72 & +0.0278 & 36.0\% & 2.81 & 0.406 \\
-\quad Ablation: No Cohort Norm & +0.00069 & -0.00414 & +1.16 & +0.0254 & 48.0\% & 1.53 & 0.430 \\
-\quad Ablation: No Stability Gate & +0.00120 & -0.00499 & +1.01 & +0.0269 & 44.0\% & 1.92 & 0.387 \\
-\quad Ablation: No Cluster Cap & +0.00094 & -0.00499 & +0.92 & +0.0263 & 44.0\% & 1.79 & 0.362 \\
-\quad \textbf{Proposed Full Selector} & +0.00091 & -0.00499 & +0.89 & +0.0262 & 44.0\% & 1.81 & 0.359 \\
+\multicolumn{9}{l}{\textit{Design 1A Staggered Cohorts (K=5; Mean Univ.\ PBO = 0.094)}} \\
+\quad Equal-Weight (1/N) & -0.00195 & -0.00828 & -1.66 & -0.65 & +0.0178 & 56.8\% & 2.94 & 0.013 \\
+\quad Naive Pooled Residual & -0.00042 & -0.01552 & -0.03 & -0.01 & +0.0208 & 44.0\% & 2.51 & 0.401 \\
+\quad \textbf{Naive Pooled Raw} & +0.00210 & -0.00366 & +2.14 & +0.84 & +0.0274 & 36.0\% & 1.39 & 0.489 \\
+\quad Control-Centered (Residual) & +0.00232 & -0.00262 & +1.41 & +0.55 & +0.0218 & 32.0\% & 2.88 & 0.443 \\
+\quad Control-Centered (Raw) & +0.00178 & -0.00287 & +1.77 & +0.69 & +0.0267 & 32.0\% & 1.77 & 0.322 \\
+\quad Cohort Z-Score (Raw) & +0.00117 & -0.00287 & +1.12 & +0.44 & +0.0270 & 40.0\% & 1.72 & 0.255 \\
+\quad Cohort Percentile (Raw) & +0.00272 & -0.00088 & +2.71 & +1.06 & +0.0289 & 32.0\% & 1.57 & 0.506 \\
+\quad Proposed (Residual Signal) & +0.00191 & -0.00071 & +1.48 & +0.58 & +0.0264 & 32.0\% & 2.50 & 0.341 \\
+\quad Ablation: No Cohort Norm & +0.00210 & -0.00366 & +2.14 & +0.84 & +0.0274 & 36.0\% & 1.39 & 0.489 \\
+\quad Ablation: No Stability Gate & +0.00117 & -0.00287 & +1.12 & +0.44 & +0.0270 & 40.0\% & 1.72 & 0.255 \\
+\quad Ablation: No Cluster Cap & +0.00148 & -0.00287 & +1.41 & +0.55 & +0.0273 & 36.0\% & 1.63 & 0.368 \\
+\quad \textbf{Proposed Full Selector} & +0.00148 & -0.00287 & +1.41 & +0.55 & +0.0273 & 36.0\% & 1.63 & 0.368 \\
+\addlinespace[2pt]
+\multicolumn{9}{l}{\textit{Design 1A Staggered Cohorts (K=10; Mean Univ.\ PBO = 0.094)}} \\
+\quad Equal-Weight (1/N) & -0.00195 & -0.00828 & -1.66 & -0.65 & +0.0178 & 56.8\% & 2.94 & 0.013 \\
+\quad Naive Pooled Residual & -0.00127 & -0.01613 & -0.11 & -0.04 & +0.0205 & 50.0\% & 2.60 & 0.360 \\
+\quad \textbf{Naive Pooled Raw} & +0.00070 & -0.00414 & +1.15 & +0.45 & +0.0256 & 50.0\% & 1.56 & 0.426 \\
+\quad Control-Centered (Residual) & +0.00157 & -0.00796 & +0.95 & +0.37 & +0.0243 & 40.0\% & 3.13 & 0.476 \\
+\quad Control-Centered (Raw) & +0.00025 & -0.00919 & +0.25 & +0.10 & +0.0251 & 44.0\% & 1.86 & 0.339 \\
+\quad Cohort Z-Score (Raw) & +0.00122 & -0.00499 & +1.04 & +0.41 & +0.0270 & 44.0\% & 1.90 & 0.390 \\
+\quad Cohort Percentile (Raw) & +0.00100 & -0.00499 & +1.01 & +0.40 & +0.0267 & 46.0\% & 1.86 & 0.352 \\
+\quad Proposed (Residual Signal) & +0.00184 & -0.00331 & +1.72 & +0.67 & +0.0278 & 36.0\% & 2.81 & 0.406 \\
+\quad Ablation: No Cohort Norm & +0.00069 & -0.00414 & +1.16 & +0.45 & +0.0254 & 48.0\% & 1.53 & 0.430 \\
+\quad Ablation: No Stability Gate & +0.00120 & -0.00499 & +1.01 & +0.39 & +0.0269 & 44.0\% & 1.92 & 0.387 \\
+\quad Ablation: No Cluster Cap & +0.00094 & -0.00499 & +0.92 & +0.36 & +0.0263 & 44.0\% & 1.79 & 0.362 \\
+\quad \textbf{Proposed Full Selector} & +0.00091 & -0.00499 & +0.89 & +0.35 & +0.0262 & 44.0\% & 1.81 & 0.359 \\
+\addlinespace[2pt]
+\multicolumn{9}{l}{\textit{Design 1B Aligned-DEV (Different Training Horizons) (K=5; Mean Univ.\ PBO = 0.134)}} \\
+\quad Equal-Weight (1/N) & -0.00327 & -0.01095 & -2.90 & -1.13 & +0.0152 & 64.8\% & 2.77 & 0.005 \\
+\quad Naive Pooled Residual & +0.00028 & -0.00437 & +0.15 & +0.06 & +0.0196 & 56.0\% & 1.82 & 0.177 \\
+\quad \textbf{Naive Pooled Raw} & +0.00074 & -0.00276 & +0.98 & +0.38 & +0.0256 & 48.0\% & 1.35 & 0.241 \\
+\quad Control-Centered (Residual) & -0.00271 & -0.00649 & -2.06 & -0.80 & +0.0154 & 80.0\% & 1.88 & 0.016 \\
+\quad Control-Centered (Raw) & -0.00014 & -0.00404 & +0.26 & +0.10 & +0.0240 & 60.0\% & 1.56 & 0.207 \\
+\quad Cohort Z-Score (Raw) & +0.00033 & -0.00357 & +0.71 & +0.28 & +0.0239 & 56.0\% & 1.50 & 0.205 \\
+\quad Cohort Percentile (Raw) & -0.00114 & -0.00565 & -0.52 & -0.20 & +0.0211 & 68.0\% & 1.55 & 0.201 \\
+\quad Proposed (Residual Signal) & +0.00052 & -0.00649 & +0.56 & +0.22 & +0.0218 & 56.0\% & 1.86 & 0.340 \\
+\quad Ablation: No Cohort Norm & +0.00024 & -0.00351 & +0.57 & +0.22 & +0.0251 & 56.0\% & 1.37 & 0.229 \\
+\quad Ablation: No Stability Gate & +0.00033 & -0.00357 & +0.71 & +0.28 & +0.0239 & 56.0\% & 1.50 & 0.205 \\
+\quad Ablation: No Cluster Cap & +0.00033 & -0.00357 & +0.71 & +0.28 & +0.0239 & 56.0\% & 1.50 & 0.205 \\
+\quad \textbf{Proposed Full Selector} & +0.00033 & -0.00357 & +0.71 & +0.28 & +0.0239 & 56.0\% & 1.50 & 0.205 \\
+\addlinespace[2pt]
+\multicolumn{9}{l}{\textit{Design 1B Aligned-DEV (Different Training Horizons) (K=10; Mean Univ.\ PBO = 0.134)}} \\
+\quad Equal-Weight (1/N) & -0.00327 & -0.01095 & -2.90 & -1.13 & +0.0152 & 64.8\% & 2.77 & 0.005 \\
+\quad Naive Pooled Residual & -0.00106 & -0.00542 & -0.77 & -0.30 & +0.0185 & 64.0\% & 2.00 & 0.165 \\
+\quad \textbf{Naive Pooled Raw} & -0.00026 & -0.00550 & -0.10 & -0.04 & +0.0237 & 54.0\% & 1.40 & 0.238 \\
+\quad Control-Centered (Residual) & -0.00199 & -0.00707 & -1.57 & -0.61 & +0.0173 & 58.0\% & 2.41 & 0.179 \\
+\quad Control-Centered (Raw) & -0.00053 & -0.00579 & -0.13 & -0.05 & +0.0225 & 58.0\% & 1.77 & 0.205 \\
+\quad Cohort Z-Score (Raw) & -0.00073 & -0.00674 & -0.28 & -0.11 & +0.0224 & 62.0\% & 1.70 & 0.206 \\
+\quad Cohort Percentile (Raw) & -0.00073 & -0.00674 & -0.31 & -0.12 & +0.0219 & 62.0\% & 1.72 & 0.202 \\
+\quad Proposed (Residual Signal) & -0.00152 & -0.00830 & -1.29 & -0.50 & +0.0192 & 60.0\% & 2.32 & 0.188 \\
+\quad Ablation: No Cohort Norm & -0.00081 & -0.00605 & -0.47 & -0.18 & +0.0236 & 64.0\% & 1.59 & 0.210 \\
+\quad Ablation: No Stability Gate & -0.00099 & -0.00806 & -0.46 & -0.18 & +0.0222 & 62.0\% & 1.71 & 0.204 \\
+\quad Ablation: No Cluster Cap & -0.00073 & -0.00674 & -0.28 & -0.11 & +0.0224 & 62.0\% & 1.70 & 0.206 \\
+\quad \textbf{Proposed Full Selector} & -0.00101 & -0.00806 & -0.46 & -0.18 & +0.0220 & 62.0\% & 1.74 & 0.204 \\
 \bottomrule
 \end{tabular}}
 \end{table}

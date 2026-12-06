@@ -23,10 +23,10 @@ smoke-block1:
 	uv run python scripts/run_block1_numerai.py --mode smoke --data-dir "$(DATA_DIR)" --out-dir "$(OUT_DIR)/smoke"
 
 run-block1:
-	uv run python scripts/run_block1_numerai.py --mode full --data-dir "$(DATA_DIR)" --out-dir "$(OUT_DIR)/full" --era-stride 4 --n-jobs 4 --resume
+	uv run python scripts/run_block1_numerai.py --mode full --data-dir "$(DATA_DIR)" --out-dir "$(OUT_DIR)/full" --era-stride 8 --n-jobs 4 --resume
 
 fetch-block2:
-	uv run python scripts/fetch_block2_data.py --out-dir "$(BLOCK2_DATA_DIR)" --manifest "$(BLOCK2_OUT_DIR)/data_manifest.json"
+	uv run python scripts/fetch_block2_data.py --data-dir "$(BLOCK2_DATA_DIR)" --manifest-out "$(BLOCK2_OUT_DIR)/data_manifest.json"
 
 run-block2:
 	uv run python scripts/run_block2_factors.py --data-dir "$(BLOCK2_DATA_DIR)" --out-dir "$(BLOCK2_OUT_DIR)"

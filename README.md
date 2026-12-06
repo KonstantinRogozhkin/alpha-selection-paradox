@@ -1,64 +1,131 @@
-# When Better Backtests Pick Worse Models
+# The Alpha Selection Paradox: Cross-Cohort Ranking Bias and Adaptive Score Calibration in Quantitative Finance
 
-**Simpson's Paradox, Benchmark-Orthogonal Estimation Risk, and Robust Alpha Selection in Quantitative Finance**
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](pyproject.toml)
+[![Reproducibility: Frozen Protocol + Addendum](https://img.shields.io/badge/Protocol-SHA--256%20Verified-2ca02c.svg)](PROTOCOL.md)
 
-Standalone, fully open and reproducible research codebase and working paper ([`paper/main.pdf`](paper/main.pdf), 27 pages) prepared for **Quantpedia Awards 2027**.
+Open-source, fully reproducible research package and 28-page manuscript (**Version 3**, December 2026) accompanying:
 
-## Overview & Key Findings
+> **Konstantin Rogozhkin**, *"The Alpha Selection Paradox: Cross-Cohort Ranking Bias and Adaptive Score Calibration in Quantitative Finance"* (December 2026).  
+> 📄 **Full Manuscript PDF:** [`paper/main.pdf`](paper/main.pdf) | 🔒 **Frozen Protocol:** [`PROTOCOL.md`](PROTOCOL.md) | 🧾 **Deviation Register & Confirmatory/Exploratory Ledger:** [`PROTOCOL_ADDENDUM.md`](PROTOCOL_ADDENDUM.md)
 
-Institutional allocators rarely select trading strategies from a single homogeneous backtest. In live capital allocation—comparing external hedge funds with staggered launch dates, freshly published academic anomalies alongside veteran post-publication track records, or legacy models frozen prior to new data onboarding—aligning evaluation windows is often physically impossible.
+Every figure (`paper/figures/`), LaTeX table (`paper/tables/`), and numerical claim in the manuscript is generated programmatically from verified JSON receipts under `results/`, backed by a strict point-in-time (PIT) audit, 10,000-trial Monte Carlo verification, machine-epsilon scorer parity (`< 3e-16`), and 35 automated unit & contract tests.
 
-Specializing classical covariance–variance and regression-asymptotic identities to heterogeneous alpha registries, this paper presents a mechanistic diagnostic and full-ablation empirical study across two co-equal public pillars, audited against a frozen SHA-256 internal protocol (`PROTOCOL.md`):
+---
 
-1. **Proposition 1 (Exact Covariance–Variance Decomposition & Hurdle $C_B^{\star}$):** Combining the laws of total covariance ($\mathrm{Cov}(S, Y) = C_W + C_B$) and total variance ($\mathrm{Var}(S) = V_{S,W} + V_{S,B}$) yields an exact correlation-attenuation threshold $C_B^{\star} = C_W(\sqrt{1 + V_{S,B}/V_{S,W}} - 1) \ge 0$. Pooled ranking degrades whenever $C_B < C_B^{\star}$—including $C_B = 0$ and small positive $C_B$ (as observed in Block 1A `W3`)—whereas blind within-cohort normalization discards genuine skill when $C_B > C_B^{\star}$ (confirmed in Block 2A and Block 1B). Because $C_B$ is unobservable ex-ante at allocation date $t$, we test a post-audit strictly causal ex-ante gate evaluating expanding lagged $\hat{C}_{B,<t} < \hat{C}_{B,<t}^{\star}$.
-2. **Proposition 2 (Domain Asymmetry of Benchmark-Orthogonal Estimation Risk):** Unnormalized cross-sectional contribution (`BMC` = $\mathrm{Cov}(y, s^{\perp})$) loses finite-sample signal-to-noise proportionally to $\sqrt{1 - \rho^2}$ (mirroring the $(1 - \rho^2)^{-1}$ variance inflation of partial slopes), whereas time-series multi-factor residual IR ($\mathrm{IR}_{\mathrm{FF6}} = \hat{\alpha}/\hat{\sigma}_u$) has asymptotic variance $(1 + \mathrm{SR}_F^2 + \tfrac{1}{2}\mathrm{IR}_{\mathrm{FF6}}^2)/T$ that is **invariant to $R^2$**, decaying against unscaled OOS $\alpha$ only under residual-volatility compression and out-of-sample $\beta$-re-estimation drift. Across all four datasets (including `VW-Force`), this domain asymmetry is confirmed directly: on `VW-Force`, residual `DEV FF6 IR` outperforms raw Sharpe in every $R^2$ tertile (`+0.074 -> +0.126 -> +0.133`), whereas `ME > NYSE20` and `Original Paper` dip in T3 against re-estimated OOS $\alpha$ while staying strong (`+0.113`, `+0.134`) against DEV-$\beta$-hedged OOS $\alpha$.
-3. **Primary Real-Market Pillar — Block 2 (31 Years of U.S. Equities, Open Source Asset Pricing Release 2026.10 + Kenneth French FF6, 1995–2025, 372 OOS Months; Universe CSCV PBO `0.174` on `ME > NYSE20`, `0.378` on `VW-Force`):**
-   - **Design 2A (Natural Inception Vintages, $C_B > C_B^{\star}$):** Blind normalization in `Proposed Full` (`1.33`) significantly trails `Naive Pooled Raw` (`1.70`, Ledoit–Wolf $p = 0.0020$) on `ME > NYSE20`. The post-audit strictly causal ex-ante gate leaves normalization off in 87–94% of years (`2–4/31`), lifting Net@15bps Sharpe to **`1.55–1.66`** (`ME > NYSE20`) and **`1.07–1.34`** (`VW-Force`).
-   - **Design 2B (Multi-Lookback Registry, near-zero $C_B$):** Gains stem primarily from **pre-embargo correlation-cluster diversification (H5)** rather than Simpson correction: clustering roughly doubles $N_{\mathrm{eff}} = (w^{\top} R w)^{-1}$ (`3.95 -> 6.86` on `ME > NYSE20`, `5.89 -> 8.08` on `VW-Force`) and halves max drawdowns (`-12.2% -> -4.8%/-6.7%` and `-20.5% -> -11.2%`), accounting for `+0.40` Sharpe over `No Cluster Cap` on `ME > NYSE20` (`1.32` vs. `0.92`). Meanwhile, the half-sample stability filter (**H4**) adds zero or negative value across ablations.
-   - **Design 2C (McLean–Pontiff Pitch vs. Live Pool, 2000–2025; CSCV PBO `0.319–0.393`):** Fresh in-sample pitches advertise 4.3–5.3× higher development metrics yet realize 9× lower live value-weighted FF6 alpha (`+0.11%/yr` vs. `+0.93%/yr`, $C_B < 0 < C_B^{\star}$), steering `51–65%` of naive pooled capital into pitches vs. `35–38%` under cohort calibration. Critically, blind `Proposed Full` **fails** on `VW-Force Orig. Pitch` (`0.55` vs. `0.79` for `Naive Pooled Residual` and `0.75` for `1/N`) and trails `Naive Pooled Raw` (`1.16` vs. `1.00`) on `ME > NYSE20`, driven by raw-Sharpe beta tilt on `VW-Force` and tiny pitch cohorts after 2017 (`SignalDoc.csv` publications end in 2016); switching to `Causal Gate (Res, Ext.)` recovers `VW-Force 2C` to `0.75` (MaxDD `-10.2%`, FF6 IR `0.83`).
-   - **Fair Volatility-Matched Implementation Stress, Netting & Conservative $\mathrm{DSR}^{\ast}$:** Auditing `Portfolio Period` in `SignalDoc.csv` shows concentrated Top-10 selectors hold `67.6–87.3%` monthly-rebalanced signals vs. `48.9–49.7%` for $1/N$. Scaling every portfolio to an identical **10% target annualized volatility** across `0–400 bps/yr` risk-normalized drag eliminates leverage-mismatch artifacts: `Proposed Full` vs. $1/N$ Ledoit–Wolf tests are borderline on `ME > NYSE20 2B` (Gross $p = 0.0716$, VM@200 $p = 0.0674$, dropping to $p = 0.1886$ under a 50% $1/N$ netting advantage) and insignificant on `VW-Force` ($p = 0.339\text{--}0.681$). Under conservative multi-rule $\mathrm{DSR}^{\ast}$ ($N = 7{,}632$, empirical $\sigma_{\mathrm{SR}} = 0.245\text{--}0.281$), **no rule clears the 0.95 significance bar after 200 bps/yr drag** (vol-matched `0.630` / `0.394` / `0.136`; raw unscaled `0.186` / `0.238` / `0.001`).
-4. **Controlled Cross-Sectional ML Causal Laboratory — Block 1 (Numerai Public v6.0, `W1..W5`, 2021–2026, 13-Era Embargo, `era_stride = 8`; Mean CSCV PBO `0.094` in 1A, `0.134` in 1B):** Staggered pooling (`1A`) confirms all three regimes of Proposition 1 (`W1–W2`: $C_B > C_B^{\star}$; `W3`: $0 < C_B < C_B^{\star}$ variance-driven attenuation; `W5`: exact sign reversal, $1/5$ windows; $W_4$ accounts for 88% of aggregate $C_B$), turning `Naive Pooled Residual` negative over 5 years (`-0.00042` at $K=5$, `-0.00127` at $K=10$). Aligning DEV windows (`1B`) causally eliminates all reversals (`0/5`). Honest ablations show `Naive Pooled Raw` (`+2.14` at $K=5$, `+1.15` at $K=10$) outperforms blind `Proposed Full` (`+1.41` / `+0.89`), while cohort calibration recovers residual-BMC selection cleanly (`+1.41` to `+1.72`, cutting $W_4$ tail loss $5\times\text{--}22\times$).
-5. **Technical Scorer Audit — Block 0:** Exact IEEE-754 parity against `numerai-tools` v0.7.2 across 50 models × 52 eras (364,140 rows): $\max|\Delta\mathrm{CORR}| = 2.78 \times 10^{-16}$, $\max|\Delta\mathrm{BMC}| = 9.02 \times 10^{-17}$, $r = 1.000$.
+## Core Scientific Findings (Version 3 — Strict PIT & Referee-Verified)
 
-## Key Visuals
+1. **Proposition 1 — Exact Cross-Cohort Attenuation Hurdle & Top-K Dispersion Limits:**  
+   Whenever within-cohort covariance $C_W > 0$, cohort centering strictly raises linear Pearson predictive correlation over naive pooling if and only if between-cohort covariance satisfies $C_B < C_B^{\star} \equiv C_W(\sqrt{1 + V_{S,B}/V_{S,W}} - 1) \ge 0$ (undefined when $C_W \le 0$). Blind normalization discards genuine cross-cohort skill whenever $C_B > C_B^{\star}$. Crucially, an explicit 6-point heteroskedastic counterexample and 10,000-trial simulation (`MC1`) show that improving global Pearson $r$ under mean centering can still degrade Top-$K$ outcomes in `82.2%` of improved draws when cohort score dispersions diverge, whereas within-cohort z-scoring restores scale comparability.
 
-### 1. Cross-Cohort Simpson Mechanism Across Both Domains
-![Cross-Cohort Simpson Mechanism in Controlled ML and Real-Market Pitch-vs-Live Equities](paper/figures/fig1_simpson_mechanism.png)
+2. **Proposition 2 — Cross-Sectional Noise Scaling vs. Time-Series $R^2$-Invariance:**  
+   - *Cross-Sectional ML:* Partial slope ($\hat{\alpha}_\perp$), unnormalized incremental IC ($\widehat{\mathrm{BMC}}$), and partial correlation ($r_{y^\perp, s^\perp}$) share **identical** single-candidate finite-sample $\mathrm{SNR} \propto \sqrt{1-\rho^2}$ (`MC2`: spread $\le 0.0024$ at $\rho=0.90$), yet diverge sharply in cross-candidate noise SD at $\rho=0.98$ (`5.02x` explosion for $\hat{\alpha}_\perp$, `0.20x` compression for $\widehat{\mathrm{BMC}}$, `1.01x` flat for $r_{y^\perp, s^\perp}$). On real Numerai Public v6.0 `W5` high-$\rho$ blends ($\rho \in [0.12, 1.00]$), $\hat{\alpha}_\perp$ selects near-identical benchmark clones ($\bar{\rho} = 1.00$) and collapses to Top-5 OOS BMC Sharpe **`-0.76`** (`raw_corr: -1.53`, $\widehat{\mathrm{BMC}}$: `+0.33`), whereas noise-stabilized $r_{y^\perp, s^\perp}$ delivers **`+1.86`**.
+   - *Time-Series Equity Factors:* $\mathrm{AVar}(\widehat{\mathrm{IR}}_{\mathrm{FF6}}) = (1 + \mu_F^\top \Sigma_F^{-1} \mu_F + \tfrac{1}{2}\mathrm{IR}_{\mathrm{FF6}}^2)/T$ is asymptotically $R^2$-invariant at fixed true IR (`MC3`: `0.0000` SD spread across $R^2 \in [0.10, 0.90]$). Empirical T3 degradation against unscaled OOS $\alpha$ stems from target-scale mismatch and 5-df 12-month OLS noise — verified via **36-month OOS regressions (23–29 df)** and **0-df DEV-$\beta$-hedged** evaluations (`Table 5`).
 
-### 2. Real-Market U.S. Equities & Volatility-Matched Implementation Stress (10% Target Vol, 0–400 bps/yr)
-![Real-Market U.S. Equities Cumulative Wealth and Volatility-Matched Implementation Stress](paper/figures/fig3_block2_real_market.png)
+3. **Proposition 3 — Outcome-Supervised Continuous Shrinkage ($\hat{\lambda}_t$) vs. DEV-Only Hierarchical Empirical Bayes:**  
+   Within $S_i(\lambda) = (S_i - \bar{S}_{c(i)}) + \lambda(\bar{S}_{c(i)} - \bar{S})$, linear predictive correlation is uniquely maximized at $\lambda^\star = \mathrm{clip}\bigl(C_B V_{S,W}/(C_W V_{S,B}), 0, 1\bigr)$. Comparing a strictly causal, uniform outcome-supervised estimator $\hat{\lambda}_t$ ($\lambda_0=0.5, \kappa=300$) against DEV-only Hierarchical Empirical Bayes (`Eq. 8`) exposes a clean structural dichotomy:
+   - In estimation-noise regimes ($C_B \ge 0$, Designs `2A`/`2B`), DEV-only EB excels (Net@15bp SR `1.70` / `1.51` ex-microcap, `1.30` / `0.98` `VW-Force`), and outcome-supervised `Adaptive Shrinkage (Res)` tracks closely (`1.62` / `1.33` ex-microcap; **`1.34`** in `VW-Force 2A`, beating `Naive Pooled Residual` at Ledoit–Wolf $p = 0.0103$).
+   - In strict-PIT value-weighted Design `2C` (newly published pitches vs. strictly post-publication live factors, removing **653–658 unpublished factor-years**; calendar-year-demeaned $C_B = -8.03\times 10^{-4}$), DEV-only EB never observes lagged pitch decay, allocates **62–76%** of capital to decaying pitches, and collapses to SR **`0.21–0.33`** (significantly *worse* than `1/N`'s `0.72`, Ledoit–Wolf $p = 0.036\text{--}0.038$; Monte Carlo `MC4` regret **`0.377`** at $C_B/C_W = -1.5$). Outcome-supervised `Adaptive Shrinkage (Res)` shrinks $\bar{\lambda} = 0.41$, cuts pitch share to **37–46%**, recovers `+0.14` to `+0.25` Sharpe (`0.46–0.47`), and slashes DEV-only EB's Monte Carlo regret **`5.4x`** (`0.01839` vs. `0.09860`, and `0.00234` under SNR damping — best across all 7 regimes). Still, simple `1/N` (`0.72`) remains undefeated in strict post-publication `VW-Force 2C`.
 
-### 3. Proposition 2 Domain Asymmetry Across All Three Equity Universes & Effective Diversity ($N_{\mathrm{eff}}$)
-![Proposition 2 Domain Asymmetry and Effective Diversity](paper/figures/fig4_prop2_vif_and_neff.png)
+4. **Strict PIT Hygiene, Realized OOS Diversification, Autocorrelation Deflation, & Reconciled DSR Verdict:**
+   - **Realized OOS Diversification Transfer (H5):** Pre-embargo correlation-cluster caps ($\rho_{\max} = 0.85$ in Block 1; $0.65$ in Block 2) reliably lift realized OOS $N_{\mathrm{eff}}^{\mathrm{OOS}}$ from `4.0 -> 6.0` (Meucci PCA ENB `2.5 -> 3.0`) in ex-microcap `2B` and `6.1 -> 7.2` (ENB `3.2 -> 3.5`) in `VW-Force 2B`.
+   - **Overlap Autocorrelation & Purged PBO (Block 1):** Numerai's 60-day target generates lag-1 autocorrelation $\rho_1 = +0.788$ (Ljung–Box $Q_{12} = 514.0$), inflating naive $\sqrt{52}$ Sharpes by **`2.49x–2.65x`** (median `2.56x` via Lo 2002 NW-12); 12-era symmetric purging lifts model PBO `0.123 -> 0.270` and selector-level PBO to **`0.544`** (`K=5`). Complete Design `1B` tables (`K=5` and `K=10`, where all 12 rules go negative) and a zero-retraining 35-model counterfactual (`+0.00166 -> +0.00084` staggered pooled, `+0.00144` centered recovery) are reported verbatim.
+   - **Causal Friction Stress & Multi-Trial DSR (Block 2):** Under annual Jan-1 causal 36m vol targeting (10% vol, leverage `[0.5x, 4.0x]`) and turnover-differentiated friction drag (`0.5 + Mo. Rebal Share`, `200 bps/yr` base):
+     - On **ex-microcap (`ME > NYSE 20th pct`)**, `Adaptive Shrinkage (Res)` beats `1/N` significantly (`TD@200`: `1.31` vs `0.86`, $p = 0.0465$ in 2A; `1.25` vs `0.84`, $p = 0.0331$ in 2B; `CVT@200`: $p = 0.0186, 0.0188$). Under full-grid $\mathrm{DSR}^\ast$ ($N=7{,}632$), **5 rules** clear `0.95` in 2A and **2 rules** in 2B at `CVT@200` (`1` in 2A and `2` in 2B at `TD@200`; all active selectors clear `0.99` under effective independent trials $\mathrm{DSR}_{\mathrm{eff,TD}}$ and selector-grid $\mathrm{DSR}_{\mathrm{SG,TD}}$).
+     - Across **all `VW-Force`** (`2A`, `2B`, `2C`) and **all `2C`** registries, **zero rules** clear `0.95` under full-grid `CVT@200` or `TD@200` (max $\le 0.026$ in `2C`), and no active selector beats `1/N` at 5% after turnover-differentiated drag.
 
-## Repository Layout
+---
 
-- [`paper/main.pdf`](paper/main.pdf) — Complete 27-page working paper (LaTeX source in [`paper/main.tex`](paper/main.tex), bibliography in [`paper/references.bib`](paper/references.bib)).
-- [`paper/figures/`](paper/figures/) & [`paper/tables/`](paper/tables/) — Vector PDF/PNG figures and 6 LaTeX `booktabs` tables generated strictly from verified JSON receipts.
-- [`PROTOCOL.md`](PROTOCOL.md) — Frozen internal research protocol (`H1–H5`, SHA-256 dataset checksums, embargo contracts, and 12-rule ablation matrix; `SHA-256: 336d21117925609cb76f7b663d6c19d1865d8096a0ba86bd7152b19cc7f7d13a`).
-- [`src/alpha_selection/`](src/alpha_selection/) — Open-source metrics, statistics, selection rules, deterministic model grid, Block 1 walk-forward engine, and Block 2 real-market factor backtester.
-- [`results/`](results/) — Compact verified JSON receipts for Block 0, Block 1 (`W1..W5`), and Block 2 (`2A/2B/2C` + post-audit causal gate + vol-matched stress).
-- [`tests/`](tests/) — 15 unit and contract tests verifying exact scorer parity, zero temporal leakage, exact covariance–variance identities (including $C_B = 0, V_{S,B} > 0$), vol-matched stress, and end-to-end pipelines.
+## Visual Overview
 
-## Reproducibility Quickstart
+| Cross-Cohort Bias & Pitch-Chasing (Fig. 1) | Strict-PIT Equities & Causal Stress (Fig. 3) |
+| :---: | :---: |
+| ![Simpson Mechanism and Pitch Chasing](paper/figures/fig1_simpson_mechanism.png) | ![Block 2 Strict PIT Real Market](paper/figures/fig3_block2_real_market.png) |
+
+| 36m OOS Prop. 2 & OOS Diversification (Fig. 4) | 10,000-Trial Monte Carlo Verification (Fig. 5) |
+| :---: | :---: |
+| ![Prop 2 36m OOS and Realized OOS Neff](paper/figures/fig4_prop2_vif_and_neff.png) | ![Monte Carlo Verification of Prop 2 and Prop 3](paper/figures/fig5_monte_carlo_and_shrinkage.png) |
+
+---
+
+## Repository Structure
+
+```text
+alpha-selection-paradox/
+├── PROTOCOL.md                           # Frozen internal protocol (SHA-256 verified, unmodified)
+├── PROTOCOL_ADDENDUM.md                  # Deviations D1–D10 & Confirmatory vs. Exploratory ledger
+├── Makefile                              # End-to-end verification, fetch, run, and check targets
+├── pyproject.toml                        # Python 3.11+ dependencies (uv / pip)
+├── src/alpha_selection/
+│   ├── metrics.py                        # Vectorized CORR & BMC scorer (< 3e-16 parity vs. numerai-tools)
+│   ├── statistics.py                     # Propositions 1 & 3, Lo (2002), Meucci ENB, Purged CSCV, DSR, LW HAC
+│   ├── selection.py                      # 12 frozen confirmatory selectors + cluster deduplication
+│   ├── models.py                         # Open 36-model deterministic grid (5 families + LightGBM anchor)
+│   ├── block1_numerai.py                 # Purged walk-forward ML engine (13-era embargo, Designs 1A & 1B)
+│   └── block2_factors.py                 # Strict-PIT U.S. equity factor engine (2A/2B/2C, shrinkage, EB, stress)
+├── scripts/
+│   ├── verify_block0_parity.py           # Machine-epsilon scorer parity audit vs. numerai-tools v0.7.2
+│   ├── fetch_block2_data.py              # Downloads public OSAP 2026.10 & Kenneth French FF6 + SHA-256
+│   ├── run_block1_numerai.py             # Runs Block 1 (smoke or full 5-window walk-forward)
+│   ├── run_block1_diagnostics.py         # Runs Fixed-Model counterfactual, W5 high-rho, Lo NW-12, Purged PBO
+│   ├── run_block2_factors.py             # Runs strict-PIT Block 2 + before/after PIT diff audit
+│   ├── run_monte_carlo.py                # Runs 10,000-trial MC1–MC4 verification (seed=20261205)
+│   ├── generate_paper_assets.py          # Generates all 5 figures, 7 LaTeX tables, and numbers_manifest.json
+│   └── audit_paper_integrity.py          # Enforces protocol SHA-256 parity, receipts, and hygiene checks
+├── results/                              # Tracked canonical JSON receipts (Block 0, 1, 2, PIT diff, MC)
+├── paper/
+│   ├── main.tex / main.pdf               # Complete 28-page Version 3 manuscript + Appendix proofs
+│   ├── references.bib                    # 25 BibTeX references
+│   ├── figures/                          # 5 publication-grade PDF + PNG figures
+│   ├── tables/                           # 7 auto-generated LaTeX tables (tab1..tab7)
+│   └── numbers_manifest.json             # Machine-readable audit manifest for every reported table/figure
+└── tests/                                # 35 automated unit, PIT-causality, MC, and contract tests
+```
+
+---
+
+## Quick Reproduction
+
+All computations rely exclusively on freely downloadable public datasets (Numerai Public v6.0, Open Source Asset Pricing Release `2026.10`, and the Kenneth R. French Data Library) and open-source Python packages.
 
 ```bash
-# 1. Install locked Python environment and verify all 15 unit/contract tests + lint
-make sync
-make check
+# 1. Install locked Python 3.11+ environment
+uv sync --extra dev --python 3.11
 
-# 2. Regenerate all figures & LaTeX tables from included verified JSON receipts (~3s)
-uv run python scripts/generate_paper_assets.py
+# 2. Run linter (ruff), all 35 automated tests, and strict integrity audit
+make check
 uv run python scripts/audit_paper_integrity.py --require-full-block1
 
-# 3. Full end-to-end re-execution from public downloads (optional)
-make fetch-block2     # Downloads OpenSourceAP 2026.10 & Kenneth French FF6 (~60 MB)
-make run-block2       # Reproduces Block 2 (2A, 2B, 2C, causal gate, vol-matched stress)
-# For Block 1, place public Numerai v6.0 parquet files in data/numerai/ then run:
-make protocol-hash    # Verifies exact SHA-256 checksums of Numerai v6.0 files
-make run-block1       # Reproduces Block 1 purged walk-forward (W1..W5, era_stride=8)
+# 3. Reproduce 10,000-trial Monte Carlo verification (~30–60s)
+uv run python scripts/run_monte_carlo.py
+
+# 4. Regenerate all 5 figures, 7 LaTeX tables, and compile paper/main.pdf
+uv run python scripts/generate_paper_assets.py
+cd paper && tectonic -X compile main.tex
+
+# 5. (Optional) Re-download public Block 2 market data and re-run full strict-PIT Block 2
+make fetch-block2
+make run-block2
+
+# 6. (Optional) Re-run Block 1 (requires Numerai Public v6.0 parquet files in data/numerai/)
+make run-block1
+uv run python scripts/run_block1_diagnostics.py
+```
+
+---
+
+## Citation
+
+```bibtex
+@unpublished{rogozhkin2026alphaselection,
+  author = {Rogozhkin, Konstantin},
+  title  = {The Alpha Selection Paradox: Cross-Cohort Ranking Bias and Adaptive Score Calibration in Quantitative Finance},
+  year   = {2026},
+  month  = {December},
+  note   = {Version 3. Open reproducible package: \url{https://github.com/KonstantinRogozhkin/alpha-selection-paradox}}
+}
 ```
 
 ## License
 
-Released under the [MIT License](LICENSE).
+MIT License — see [`LICENSE`](LICENSE).

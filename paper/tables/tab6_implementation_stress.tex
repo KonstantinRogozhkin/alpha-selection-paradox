@@ -1,39 +1,48 @@
 \begin{table}[htbp]
 \centering
-\caption{Volatility-Matched Implementation Stress (10\% Target Ann.\ Vol., 0--400 bps/yr Risk-Normalized Drag), Underlying Monthly-Rebalanced Signal Share, Conservative $\mathrm{DSR}^{\ast}$ ($N = 7{,}632$), and Fair Ledoit--Wolf Tests (Gross, Vol-Matched, and 50\% Cross-Factor Netting Advantage for $1/N$)}
+\caption{Strictly Causal Annual (Jan-1) 36m Pre-Rebalance Vol-Targeted (10\% Target, Leverage Bounded in $[0.5\times, 4.0\times]$) and Turnover-Differentiated Friction Stress (Multiplier $0.5 + \mathrm{Mo.\;Rebal}$), With All Three DSR Columns Evaluated Consistently on TD@200 Stressed Returns: Full-Grid $\mathrm{DSR}^{\ast}_{\mathrm{TD}}$ ($N=7{,}632$), Effective-Trials $\mathrm{DSR}_{\mathrm{eff,TD}}$, and Selector-Grid $\mathrm{DSR}_{\mathrm{SG,TD}}$ ($N=57$)}
 \label{tab:impl_stress}
-\scriptsize
+\tiny
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lccccccccc}
 \toprule
-Selection Rule & Mo.\ Rebal & VM 0 & VM 100 & VM 200 & VM 300 & VM 400 & BE (bp) & $\mathrm{DSR}^{\ast}_{0}$ & $\mathrm{DSR}^{\ast}_{200}$ \\
+Selection Rule & Mo.\ Rebal (Mult) & CVT 0 & CVT 200 & TD 200 & TD 400 & BE (bp) & $\mathrm{DSR}^{\ast}_{\mathrm{TD}}$ & $\mathrm{DSR}_{\mathrm{eff,TD}}$ & $\mathrm{DSR}_{\mathrm{SG,TD}}$ \\
 \midrule
-\multicolumn{10}{l}{\textit{ME$>$NYSE20 Multi-Lookback (2B, K=10, 10\% Target Vol, $N=7{,}632$)}} \\
-\quad Equal-Weight (1/N) & 49.6\% & 0.96 & 0.86 & 0.76 & 0.66 & 0.56 & 961 & 0.281 & 0.043 \\
-\quad Naive Pooled Residual & 72.5\% & 1.26 & 1.16 & 1.06 & 0.96 & 0.86 & 1258 & 0.883 & 0.482 \\
-\quad Naive Pooled Raw & 79.3\% & 1.10 & 1.00 & 0.90 & 0.80 & 0.70 & 1099 & 0.580 & 0.159 \\
-\quad Proposed (Residual Signal) & 87.3\% & 1.51 & 1.41 & 1.31 & 1.21 & 1.11 & 1513 & 0.998 & 0.946 \\
-\quad \textbf{Proposed Full Selector} & 80.0\% & 1.32 & 1.22 & 1.12 & 1.02 & 0.92 & 1320 & 0.934 & 0.630 \\
-\quad \textbf{Causal Gate (Res, Ext.)} & 77.6\% & 1.36 & 1.26 & 1.16 & 1.06 & 0.96 & 1357 & 0.962 & 0.715 \\
-\quad \textit{LW Tests (Proposed vs. 1/N)} & \multicolumn{9}{l}{Gross 0 bp: $\Delta=+0.37$ ($p=0.0716$) $|$ VM@200: $\Delta=+0.36$ ($p=0.0674$) $|$ 1/N 50\% Netting: $\Delta=+0.26$ ($p=0.1886$)} \\
-\addlinespace[3pt]
-\multicolumn{10}{l}{\textit{VW-Force Multi-Lookback (2B, K=10, 10\% Target Vol, $N=7{,}632$)}} \\
-\quad Equal-Weight (1/N) & 49.7\% & 0.90 & 0.80 & 0.70 & 0.60 & 0.50 & 904 & 0.440 & 0.094 \\
-\quad Naive Pooled Residual & 71.9\% & 0.95 & 0.85 & 0.75 & 0.65 & 0.55 & 951 & 0.544 & 0.168 \\
-\quad Naive Pooled Raw & 67.6\% & 0.95 & 0.85 & 0.75 & 0.65 & 0.55 & 951 & 0.547 & 0.154 \\
-\quad Proposed (Residual Signal) & 79.6\% & 0.98 & 0.88 & 0.78 & 0.68 & 0.58 & 983 & 0.613 & 0.211 \\
-\quad \textbf{Proposed Full Selector} & 76.5\% & 1.08 & 0.98 & 0.88 & 0.78 & 0.68 & 1084 & 0.815 & 0.394 \\
-\quad \textbf{Causal Gate (Res, Ext.)} & 74.5\% & 0.97 & 0.87 & 0.77 & 0.67 & 0.57 & 969 & 0.575 & 0.210 \\
-\quad \textit{LW Tests (Proposed vs. 1/N)} & \multicolumn{9}{l}{Gross 0 bp: $\Delta=+0.19$ ($p=0.3394$) $|$ VM@200: $\Delta=+0.18$ ($p=0.3599$) $|$ 1/N 50\% Netting: $\Delta=+0.08$ ($p=0.6811$)} \\
-\addlinespace[3pt]
-\multicolumn{10}{l}{\textit{ME$>$NYSE20 Pitch vs. Live (2C Same Univ., K=10, 10\% Target Vol)}} \\
-\quad Equal-Weight (1/N) & 48.9\% & 0.74 & 0.64 & 0.54 & 0.44 & 0.34 & 740 & 0.057 & 0.004 \\
-\quad Naive Pooled Residual & 87.2\% & 0.69 & 0.59 & 0.49 & 0.39 & 0.29 & 694 & 0.068 & 0.007 \\
-\quad Naive Pooled Raw & 85.9\% & 1.16 & 1.06 & 0.96 & 0.86 & 0.76 & 1159 & 0.743 & 0.304 \\
-\quad Proposed (Residual Signal) & 85.0\% & 0.86 & 0.76 & 0.66 & 0.56 & 0.46 & 862 & 0.193 & 0.032 \\
-\quad \textbf{Proposed Full Selector} & 80.4\% & 1.00 & 0.90 & 0.80 & 0.70 & 0.60 & 1004 & 0.426 & 0.136 \\
-\quad \textbf{Causal Gate (Res, Ext.)} & 85.9\% & 0.79 & 0.69 & 0.59 & 0.49 & 0.39 & 791 & 0.118 & 0.015 \\
-\quad \textit{LW Tests (Proposed vs. 1/N)} & \multicolumn{9}{l}{Gross 0 bp: $\Delta=+0.27$ ($p=0.2658$) $|$ VM@200: $\Delta=+0.26$ ($p=0.2889$) $|$ 1/N 50\% Netting: $\Delta=+0.16$ ($p=0.4955$)} \\
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 Natural Vintage (2A, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
+\quad Equal-Weight (1/N) & 50.6\% (1.01$\times$) & 1.05 & 0.87 & 0.86 & 0.68 & 1129 & 0.128 & 0.990 & 0.954 \\
+\quad Naive Pooled Residual & 98.6\% (1.49$\times$) & 1.48 & 1.31 & 1.22 & 0.97 & 1724 & 0.785 & 1.000 & 0.999 \\
+\quad Naive Pooled Raw & 97.1\% (1.47$\times$) & 1.56 & 1.39 & 1.31 & 1.06 & 1849 & 0.931 & 1.000 & 1.000 \\
+\quad Proposed Full Selector & 88.5\% (1.38$\times$) & 1.21 & 1.07 & 1.02 & 0.82 & 1723 & 0.390 & 0.999 & 0.995 \\
+\quad Hier. Emp. Bayes (Res) & 98.9\% (1.49$\times$) & 1.65 & 1.47 & 1.38 & 1.12 & 1860 & 0.962 & 1.000 & 1.000 \\
+\quad \textbf{Adaptive Shrinkage (Res)} & 99.3\% (1.49$\times$) & 1.58 & 1.40 & 1.31 & 1.04 & 1770 & 0.914 & 1.000 & 1.000 \\
+\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.2997$ / $p=0.0186$ ($\Delta=+0.53$) $|$ TD@200: $p=0.4371$ / $p=0.0465$ ($\Delta=+0.45$)} \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 Multi-Lookback (2B, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
+\quad Equal-Weight (1/N) & 49.7\% (1.00$\times$) & 1.02 & 0.84 & 0.84 & 0.65 & 1103 & 0.100 & 0.986 & 0.991 \\
+\quad Naive Pooled Residual & 72.5\% (1.23$\times$) & 1.35 & 1.20 & 1.16 & 0.98 & 1783 & 0.715 & 1.000 & 1.000 \\
+\quad Naive Pooled Raw & 79.6\% (1.30$\times$) & 1.10 & 0.97 & 0.93 & 0.76 & 1668 & 0.214 & 0.997 & 0.998 \\
+\quad Proposed Full Selector & 80.6\% (1.31$\times$) & 1.35 & 1.20 & 1.16 & 0.97 & 1845 & 0.708 & 1.000 & 1.000 \\
+\quad Hier. Emp. Bayes (Res) & 80.3\% (1.30$\times$) & 1.52 & 1.37 & 1.32 & 1.13 & 1991 & 0.952 & 1.000 & 1.000 \\
+\quad \textbf{Adaptive Shrinkage (Res)} & 77.6\% (1.28$\times$) & 1.44 & 1.29 & 1.25 & 1.05 & 1891 & 0.870 & 1.000 & 1.000 \\
+\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.0913$ / $p=0.0188$ ($\Delta=+0.45$) $|$ TD@200: $p=0.1344$ / $p=0.0331$ ($\Delta=+0.41$)} \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{VW-Force Multi-Lookback (2B, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
+\quad Equal-Weight (1/N) & 49.8\% (1.00$\times$) & 0.95 & 0.76 & 0.76 & 0.57 & 1013 & 0.170 & 0.962 & 0.975 \\
+\quad Naive Pooled Residual & 72.6\% (1.23$\times$) & 0.77 & 0.65 & 0.62 & 0.47 & 1254 & 0.063 & 0.806 & 0.847 \\
+\quad Naive Pooled Raw & 68.2\% (1.18$\times$) & 0.83 & 0.71 & 0.69 & 0.54 & 1354 & 0.083 & 0.913 & 0.938 \\
+\quad Proposed Full Selector & 76.8\% (1.27$\times$) & 0.81 & 0.71 & 0.68 & 0.54 & 1512 & 0.172 & 0.804 & 0.835 \\
+\quad Hier. Emp. Bayes (Res) & 70.6\% (1.21$\times$) & 0.90 & 0.77 & 0.74 & 0.58 & 1372 & 0.173 & 0.927 & 0.946 \\
+\quad \textbf{Adaptive Shrinkage (Res)} & 66.8\% (1.17$\times$) & 0.88 & 0.77 & 0.75 & 0.62 & 1558 & 0.194 & 0.925 & 0.945 \\
+\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.8511$ / $p=0.9719$ ($\Delta=+0.01$) $|$ TD@200: $p=0.7713$ / $p=0.9606$ ($\Delta=-0.01$)} \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{VW-Force Orig.\ Pitch vs.\ Live (2C, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
+\quad Equal-Weight (1/N) & 48.2\% (0.98$\times$) & 0.73 & 0.55 & 0.55 & 0.38 & 806 & 0.020 & 0.697 & 0.694 \\
+\quad Naive Pooled Residual & 68.7\% (1.19$\times$) & 0.41 & 0.25 & 0.22 & 0.02 & 501 & 0.000 & 0.119 & 0.117 \\
+\quad Naive Pooled Raw & 65.9\% (1.16$\times$) & 0.26 & 0.15 & 0.14 & 0.01 & 485 & 0.000 & 0.072 & 0.071 \\
+\quad Proposed Full Selector & 65.6\% (1.16$\times$) & 0.29 & 0.18 & 0.16 & 0.04 & 536 & 0.000 & 0.093 & 0.092 \\
+\quad Hier. Emp. Bayes (Res) & 66.8\% (1.17$\times$) & 0.31 & 0.14 & 0.11 & -0.09 & 359 & 0.000 & 0.040 & 0.039 \\
+\quad \textbf{Adaptive Shrinkage (Res)} & 70.2\% (1.20$\times$) & 0.46 & 0.30 & 0.26 & 0.06 & 558 & 0.000 & 0.167 & 0.165 \\
+\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.1748$ / $p=0.2233$ ($\Delta=-0.25$) $|$ TD@200: $p=0.1502$ / $p=0.1618$ ($\Delta=-0.29$)} \\
 \bottomrule
 \end{tabular}}
 \end{table}

@@ -26,6 +26,8 @@
       "simpson_bmc": {
         "mean_pooled_rho": 0.02352477710968278,
         "mean_within_rho": 0.15574229691876756,
+        "mean_pooled_r": 0.031124114004501362,
+        "mean_centered_r": 0.15665977298465603,
         "mean_cw": 1.9244521113265676e-06,
         "mean_cb": -2.0997232366892227e-06,
         "n_reversals": 1
@@ -7541,6 +7543,8 @@
       "simpson_bmc": {
         "mean_pooled_rho": 0.02352477710968278,
         "mean_within_rho": 0.15574229691876756,
+        "mean_pooled_r": 0.031124114004501362,
+        "mean_centered_r": 0.15665977298465603,
         "mean_cw": 1.9244521113265676e-06,
         "mean_cb": -2.0997232366892227e-06,
         "n_reversals": 1
@@ -15056,6 +15060,8 @@
       "simpson_bmc": {
         "mean_pooled_rho": 0.06404934687953555,
         "mean_within_rho": 0.07831932773109243,
+        "mean_pooled_r": 0.09141218605290921,
+        "mean_centered_r": 0.07883674825369538,
         "mean_cw": 1.1398374578131704e-06,
         "mean_cb": 6.879593579687257e-07,
         "n_reversals": 0
@@ -22571,6 +22577,8 @@
       "simpson_bmc": {
         "mean_pooled_rho": 0.06404934687953555,
         "mean_within_rho": 0.07831932773109243,
+        "mean_pooled_r": 0.09141218605290921,
+        "mean_centered_r": 0.07883674825369538,
         "mean_cw": 1.1398374578131704e-06,
         "mean_cb": 6.879593579687257e-07,
         "n_reversals": 0
@@ -30077,22 +30085,27 @@
   },
   "block2_summary": {
     "liq_nyse20_2B_K10": {
-      "equal_all": 0.9608110658294162,
-      "naive_pooled_bmc": 1.2578581784315042,
-      "ablation_use_bmc": 1.5126823372084914,
-      "proposed_full": 1.3204429433554934
+      "equal_all": 0.9161414315034951,
+      "naive_pooled_bmc": 1.2788683953775064,
+      "ablation_use_bmc": 1.4426800470336507,
+      "proposed_full": 1.20705402112078,
+      "hier_bayes_res": 1.5098961318193185,
+      "causal_shrinkage_res": 1.3313723160191884
     },
     "vw_force_2B_K10": {
-      "equal_all": 0.9035527399624877,
-      "naive_pooled_bmc": 0.9507665730560022,
-      "ablation_use_bmc": 0.9830377477469512,
-      "proposed_full": 1.0839293669737673
+      "equal_all": 0.8943130097983915,
+      "naive_pooled_bmc": 0.8509906210152844,
+      "ablation_use_bmc": 0.92029986954446,
+      "proposed_full": 0.9437902749901753,
+      "hier_bayes_res": 0.9805212614004685,
+      "causal_shrinkage_res": 0.9184441144946984
     },
-    "2C_liq_same_K10": {
-      "equal_all": 0.7397156767902313,
-      "naive_pooled_bmc": 0.693681905132426,
-      "ablation_use_bmc": 0.862496732263652,
-      "proposed_full": 1.0038107411928399
+    "2C_vw_orig_K10": {
+      "equal_all": 0.7156691410007314,
+      "naive_pooled_bmc": 0.4388399813018407,
+      "proposed_full": 0.30057565251137675,
+      "hier_bayes_res": 0.3312291351175578,
+      "causal_shrinkage_res": 0.4688970009339106
     }
   }
 }

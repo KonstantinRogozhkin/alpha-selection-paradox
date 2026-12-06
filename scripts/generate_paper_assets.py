@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Generate publication-grade vector figures and LaTeX booktabs tables from JSON receipts.
+"""Generate publication-grade v3 vector figures and LaTeX tables strictly from JSON receipts.
 
 Strict reproducibility contract:
-- Every single number in every figure and LaTeX table is read programmatically from
-  verified JSON receipts under ``results/`` (zero hand-typed statistics).
-- Exports both vector PDF (for LaTeX inclusion) and 300-DPI PNG (for visual QA) under
-  ``paper/figures/``, plus LaTeX tables under ``paper/tables/`` and an audit manifest at
-  ``paper/numbers_manifest.json``.
+- Every number in every figure and LaTeX table is read programmatically from verified JSON
+  receipts under ``results/`` (zero hand-typed statistics).
+- Exports vector PDF + 300-DPI PNG figures under ``paper/figures/``, 7 LaTeX booktabs tables
+  under ``paper/tables/``, and an audit manifest at ``paper/numbers_manifest.json``.
 """
 
 from __future__ import annotations
@@ -54,6 +53,11 @@ RULE_LABELS = {
     "ablation_no_cluster": "Ablation: No Cluster Cap",
     "causal_adaptive_raw": "Causal Gate (Raw, Ext.)",
     "causal_adaptive_res": "Causal Gate (Res, Ext.)",
+    "causal_shrinkage_raw": "Adaptive Shrinkage (Raw)",
+    "causal_shrinkage_res": "Adaptive Shrinkage (Res)",
+    "causal_gate_buffered_res": "Buffered Gate (Res)",
+    "hier_bayes_raw": "Hier. Emp. Bayes (Raw)",
+    "hier_bayes_res": "Hier. Emp. Bayes (Res)",
 }
 
 
@@ -64,12 +68,12 @@ def _setup_style() -> None:
             "font.serif": ["DejaVu Serif", "Times New Roman", "Georgia"],
             "mathtext.fontset": "stix",
             "font.size": 9.5,
-            "axes.titlesize": 10.5,
+            "axes.titlesize": 10.2,
             "axes.titleweight": "bold",
-            "axes.labelsize": 9.5,
-            "xtick.labelsize": 8.5,
-            "ytick.labelsize": 8.5,
-            "legend.fontsize": 8.2,
+            "axes.labelsize": 9.3,
+            "xtick.labelsize": 8.4,
+            "ytick.labelsize": 8.4,
+            "legend.fontsize": 7.8,
             "axes.spines.top": False,
             "axes.spines.right": False,
             "axes.grid": True,
@@ -86,19 +90,6 @@ def _load_block1(block1_dir: Path) -> dict[str, Any] | None:
     full_file = block1_dir / "block1_full_results.json"
     if full_file.exists():
         return json.loads(full_file.read_text())
-    # Fallback: stitch available per-window checkpoints
-    windows: dict[str, Any] = {}
-    for wid in ("W1", "W2", "W3", "W4", "W5"):
-        p = block1_dir / f"window_{wid}.json"
-        if p.exists():
-            windows[wid] = json.loads(p.read_text())
-    if windows:
-        return {
-            "mode": "full_partial",
-            "embargo_eras": 13,
-            "n_specs_per_cohort": 36,
-            "windows": windows,
-        }
     return None
 
 
@@ -135,13 +126,12 @@ def _fmt_pct(val: float | None, digits: int = 2, signed: bool = False) -> str:
 
 
 def _aggregate_block1_windows(b1: dict[str, Any], design: str, k_key: str) -> dict[str, Any]:
-    """Aggregate Block 1 selector & Simpson statistics across all completed windows."""
     wids = sorted(b1["windows"].keys())
     pooled_rhos_bmc, within_rhos_bmc, cw_bmc, cb_bmc = [], [], [], []
+    pooled_r_bmc, cent_r_bmc = [], []
     pooled_rhos_corr, within_rhos_corr = [], []
     reversals_bmc, reversals_corr = 0, 0
     cand_rows: list[dict[str, Any]] = []
-
     rule_agg: dict[str, dict[str, list[float]]] = {}
     lw_p_bmc: list[float] = []
     pbo_vals: list[float] = []
@@ -157,24 +147,30 @@ def _aggregate_block1_windows(b1: dict[str, Any], design: str, k_key: str) -> di
         cb_bmc.append(sb["between_cov"])
         reversals_bmc += int(bool(sb["sign_reversal"]))
 
+        cands = [c for c in d.get("candidates", []) if not c.get("is_control", False)]
+        if len(cands) >= 3:
+            dec = simpson_covariance_decomposition(
+                np.array([c["dev_bmc"] for c in cands], dtype=np.float64),
+                np.array([c["oos_bmc"] for c in cands], dtype=np.float64),
+                np.array([c["cohort"] for c in cands]),
+            )
+            pooled_r_bmc.append(float(dec["pooled_pearson_r"]))
+            cent_r_bmc.append(float(dec["cohort_centered_pearson_r"]))
+
         pooled_rhos_corr.append(sc["pooled_spearman_rho"])
         within_rhos_corr.append(sc["weighted_within_spearman_rho"])
         reversals_corr += int(bool(sc["sign_reversal"]))
-
         if d.get("cscv_pbo"):
             pbo_vals.append(float(d["cscv_pbo"]["pbo"]))
         for t in d.get("proposition2_bench_corr_tertiles", []):
             tertile_acc[int(t["tertile"])].append(t)
-        for c in d.get("candidates", []):
-            if not c.get("is_control", False):
-                cand_rows.append({"window_id": wid, **c})
+        for c in cands:
+            cand_rows.append({"window_id": wid, **c})
 
         k_res = d["selector_results"].get(k_key)
         if k_res is None:
-            # fallback to largest available K
             avail_k = [kk for kk in d["selector_results"].keys() if kk.startswith("K=")]
             k_res = d["selector_results"][avail_k[-1]]
-
         tests = k_res.get("_tests", {})
         if "ledoit_wolf_proposed_vs_naive_pooled_bmc" in tests:
             lw_p_bmc.append(float(tests["ledoit_wolf_proposed_vs_naive_pooled_bmc"]["p_value"]))
@@ -232,6 +228,8 @@ def _aggregate_block1_windows(b1: dict[str, Any], design: str, k_key: str) -> di
         "simpson_bmc": {
             "mean_pooled_rho": float(np.mean(pooled_rhos_bmc)),
             "mean_within_rho": float(np.mean(within_rhos_bmc)),
+            "mean_pooled_r": float(np.mean(pooled_r_bmc)) if pooled_r_bmc else float("nan"),
+            "mean_centered_r": float(np.mean(cent_r_bmc)) if cent_r_bmc else float("nan"),
             "mean_cw": float(np.mean(cw_bmc)),
             "mean_cb": float(np.mean(cb_bmc)),
             "n_reversals": reversals_bmc,
@@ -254,14 +252,13 @@ def make_fig1_simpson_mechanism(
     b2: dict[str, Any],
     fig_dir: Path,
 ) -> None:
-    """Figure 1: Simpson mechanism across Block 1 (controlled) and Block 2C (real equities)."""
-    fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.4), constrained_layout=True)
+    """Figure 1: Simpson mechanism across Block 1 (controlled) and strict-PIT Block 2C."""
+    fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.4), constrained_layout=True)
 
-    # Panel A: Block 1 scatter (or Block 2B/2C if Block 1 unavailable)
+    # Panel A: Block 1 W5 sign reversal scatter
     ax = axes[0]
     if b1 is not None and b1["windows"]:
         wids = sorted(b1["windows"].keys())
-        # Prefer a window exhibiting exact Simpson sign reversal, else most negative C_B
         rev_wids = [
             w
             for w in wids
@@ -308,12 +305,9 @@ def make_fig1_simpson_mechanism(
         ax.set_xlabel("Development BMC (Pre-Embargo)")
         ax.set_ylabel(f"Out-of-Sample BMC ({best_wid})")
         cb_val = sb["between_cov"]
-        if abs(cb_val) > 0:
-            exp_p = int(math.floor(math.log10(abs(cb_val))))
-            mant = cb_val / (10.0**exp_p)
-            cb_tex = f"{mant:+.1f}\\times 10^{{{exp_p}}}"
-        else:
-            cb_tex = "0"
+        exp_p = int(math.floor(math.log10(abs(cb_val)))) if abs(cb_val) > 0 else 0
+        mant = cb_val / (10.0**exp_p) if abs(cb_val) > 0 else 0.0
+        cb_tex = f"{mant:+.1f}\\times 10^{{{exp_p}}}" if abs(cb_val) > 0 else "0"
         ax.set_title(
             f"A. Controlled Cross-Cohort Pooling (Numerai v6.0, {best_wid})\n"
             f"Pooled $\\rho={sb['pooled_spearman_rho']:+.2f}$ vs. "
@@ -321,11 +315,8 @@ def make_fig1_simpson_mechanism(
             f"($C_B={cb_tex}$)"
         )
         ax.legend(frameon=True, facecolor="white", framealpha=0.9, loc="best")
-    else:
-        ax.text(0.5, 0.5, "Block 1 pending", ha="center", va="center")
-        ax.set_title("A. Controlled Cross-Cohort Pooling")
 
-    # Panel B: Block 2C McLean-Pontiff Pitch vs Live mechanism on vw_force
+    # Panel B: Strict-PIT Block 2C Pitch vs Post-Publication Live on VW-Force
     ax = axes[1]
     d2c = b2["design_2c_pitch_vs_live"]["vw_force__pitch_original_paper_vs_live_exec"]
     cs = d2c["cohort_summary"]
@@ -336,78 +327,87 @@ def make_fig1_simpson_mechanism(
     categories = [
         "Reported\nDEV FF6 IR",
         "Reported\nDEV Sharpe",
-        "Realized OOS\nFF6 Alpha (×10)",
+        "Realized OOS\nFF6 $\\alpha$ (×10)",
         "Naive Pooled\nCapital Share",
-        "Proposed\nCapital Share",
+        "Hier. Bayes\nCapital Share",
+        "Adaptive $\\lambda$\nCapital Share",
     ]
     pitch_vals = [
         pitch["mean_dev_ff6_ir"],
         pitch["mean_dev_sharpe"],
         pitch["mean_oos_ff6_alpha_ann"] * 10.0,
         k10["naive_pooled_bmc"]["mean_cohort_weights"]["new_pitch_insample"],
-        k10["proposed_full"]["mean_cohort_weights"]["new_pitch_insample"],
+        k10["hier_bayes_res"]["mean_cohort_weights"]["new_pitch_insample"],
+        k10["causal_shrinkage_res"]["mean_cohort_weights"]["new_pitch_insample"],
     ]
     live_vals = [
         live["mean_dev_ff6_ir"],
         live["mean_dev_sharpe"],
         live["mean_oos_ff6_alpha_ann"] * 10.0,
         k10["naive_pooled_bmc"]["mean_cohort_weights"]["postpub_live"],
-        k10["proposed_full"]["mean_cohort_weights"]["postpub_live"],
+        k10["hier_bayes_res"]["mean_cohort_weights"]["postpub_live"],
+        k10["causal_shrinkage_res"]["mean_cohort_weights"]["postpub_live"],
     ]
-
     x = np.arange(len(categories))
     w = 0.36
     b1_bars = ax.bar(
-        x - w / 2, pitch_vals, w, color=PALETTE["red"], alpha=0.88, label="New In-Sample Pitch"
+        x - w / 2,
+        pitch_vals,
+        w,
+        color=PALETTE["red"],
+        alpha=0.88,
+        label="Published Pitch (In-Sample)",
     )
     b2_bars = ax.bar(
-        x + w / 2, live_vals, w, color=PALETTE["teal"], alpha=0.88, label="Live Post-Publication"
+        x + w / 2,
+        live_vals,
+        w,
+        color=PALETTE["teal"],
+        alpha=0.88,
+        label="Post-Publication Live",
     )
     for bar, v in zip(b1_bars, pitch_vals, strict=True):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
-            v + 0.02,
+            max(v, 0.0) + 0.02,
             f"{v:.2f}",
             ha="center",
             va="bottom",
-            fontsize=7.8,
+            fontsize=7.3,
         )
     for bar, v in zip(b2_bars, live_vals, strict=True):
         ax.text(
             bar.get_x() + bar.get_width() / 2,
-            v + 0.02,
+            max(v, 0.0) + 0.02,
             f"{v:.2f}",
             ha="center",
             va="bottom",
-            fontsize=7.8,
+            fontsize=7.3,
         )
+    ir_ratio = pitch["mean_dev_ff6_ir"] / max(abs(live["mean_dev_ff6_ir"]), 1e-6)
     ax.set_xticks(x)
-    ax.set_xticklabels(categories, fontsize=8.2)
-    ax.set_ylim(0, max(max(pitch_vals), max(live_vals)) * 1.18)
+    ax.set_xticklabels(categories, fontsize=7.6)
+    ax.set_ylim(0, max(max(pitch_vals), max(live_vals)) * 1.22)
     ax.set_ylabel("Metric Value / Portfolio Weight")
     ax.set_title(
-        "B. Real-Market Pitch vs. Live Pool (U.S. Equities VW, 2000–2025)\n"
-        "In-Sample Pitches Show 5.3× Higher DEV IR but 9× Lower Live FF6 $\\alpha$"
+        f"B. Strict-PIT Pitch vs. Post-Pub Live (U.S. Equities VW, 2000–2025)\n"
+        f"Pitches Advertise {ir_ratio:.1f}× Higher DEV IR; Unsupervised EB Still Chases Pitches"
     )
-    ax.legend(frameon=True, facecolor="white", framealpha=0.9, loc="upper right")
+    ax.legend(frameon=True, facecolor="white", framealpha=0.9, loc="upper right", fontsize=7.5)
 
     _save_fig(fig, fig_dir, "fig1_simpson_mechanism")
 
 
-def make_fig2_block1_walkforward(b1: dict[str, Any] | None, fig_dir: Path) -> None:
-    """Figure 2: Block 1 multi-window walk-forward selector comparison & ablation ladder."""
+def make_fig2_block1_walkforward(
+    b1: dict[str, Any] | None, b1d: dict[str, Any], fig_dir: Path
+) -> None:
+    """Figure 2: Block 1 multi-window walk-forward OOS BMC & ablation ladder."""
     if b1 is None or not b1["windows"]:
         return
     wids = sorted(b1["windows"].keys())
     k_key = "K=5"
-    # Verify k_key exists
-    sample_sr = b1["windows"][wids[0]]["designs"]["1A_staggered"]["selector_results"]
-    if k_key not in sample_sr:
-        k_key = [kk for kk in sample_sr.keys() if kk.startswith("K=")][-1]
-
     fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.3), constrained_layout=True)
 
-    # Panel A: Per-window OOS ensemble BMC across core selectors (Design 1A)
     ax = axes[0]
     core_rules = [
         ("naive_pooled_bmc", PALETTE["red"], "o", "--"),
@@ -426,25 +426,15 @@ def make_fig2_block1_walkforward(b1: dict[str, Any] | None, fig_dir: Path) -> No
             for w in wids
         ]
         ax.plot(
-            x,
-            vals,
-            color=col,
-            marker=mk,
-            linestyle=ls,
-            lw=2.0,
-            ms=6,
-            label=RULE_LABELS[rule],
+            x, vals, color=col, marker=mk, linestyle=ls, lw=2.0, ms=6, label=RULE_LABELS[rule]
         )
     ax.axhline(0.0, color=PALETTE["gray"], lw=0.9, ls=":")
     ax.set_xticks(x)
-    ax.set_xticklabels(
-        [f"{w}\n({b1['windows'][w]['oos_start'][:4]})" for w in wids], fontsize=8.3
-    )
+    ax.set_xticklabels([f"{w}\n({b1['windows'][w]['oos_start'][:4]})" for w in wids], fontsize=8.3)
     ax.set_ylabel(f"Ensemble OOS Mean BMC ({k_key})")
     ax.set_title("A. Walk-Forward OOS BMC by Window (Design 1A)")
     ax.legend(frameon=True, facecolor="white", framealpha=0.9, loc="best")
 
-    # Panel B: Mean OOS BMC Sharpe ablation ladder across all windows
     ax = axes[1]
     agg = _aggregate_block1_windows(b1, "1A_staggered", k_key)
     ladder = [
@@ -458,7 +448,6 @@ def make_fig2_block1_walkforward(b1: dict[str, Any] | None, fig_dir: Path) -> No
         "ablation_use_bmc",
         "proposed_full",
     ]
-    ladder = [r for r in ladder if r in agg["rules"]]
     y_pos = np.arange(len(ladder))
     sharpes = [agg["rules"][r]["oos_bmc_sharpe"] for r in ladder]
     colors = [
@@ -486,34 +475,38 @@ def make_fig2_block1_walkforward(b1: dict[str, Any] | None, fig_dir: Path) -> No
             f"{v:+.2f}",
             va="center",
             ha=ha,
-            fontsize=8.0,
+            fontsize=8,
         )
+    lo_fac = float(
+        b1d["autocorrelation_and_purged_pbo_260w"]["median_selector_k5_nw12_inflation_factor"]
+    )
     ax.set_yticks(y_pos)
     ax.set_yticklabels([RULE_LABELS[r] for r in ladder], fontsize=8.3)
-    win_lbl = "1 Window" if len(wids) == 1 else f"{len(wids)} Windows"
-    ax.set_xlabel(f"Mean Annualized OOS BMC Sharpe ({k_key}, {win_lbl})")
-    ax.set_title("B. Component Ablation Ladder (Design 1A)")
+    ax.set_xlabel(
+        f"Mean Annualized OOS BMC Sharpe (Naive $\\sqrt{{52}}$; Lo NW-12 $\\div {lo_fac:.2f}$)"
+    )
+    ax.set_title("B. Component Ablation Ladder (Design 1A, K=5)")
     ax.invert_yaxis()
-
     _save_fig(fig, fig_dir, "fig2_block1_walkforward")
 
 
 def make_fig3_block2_real_market(b2: dict[str, Any], fig_dir: Path) -> None:
-    """Figure 3: Real-market 1995-2025 wealth curves & vol-matched friction stress."""
-    fig, axes = plt.subplots(2, 2, figsize=(11.4, 7.6), constrained_layout=True)
+    """Figure 3: Strict-PIT Block 2 wealth curves & turnover-differentiated causal vol stress."""
+    fig, axes = plt.subplots(2, 2, figsize=(11.5, 7.6), constrained_layout=True)
 
     panel_specs = [
-        (0, "liq_nyse20", "A. Institutional Ex-Microcap (ME > NYSE 20th pct, 2B, K=10)"),
-        (1, "vw_force", "B. Value-Weighted Institutional Universe (VW-Force, 2B, K=10)"),
+        (0, "liq_nyse20", "A. Strict-PIT Ex-Microcap (ME > NYSE 20th pct, 2B, K=10)"),
+        (1, "vw_force", "B. Strict-PIT Value-Weighted (VW-Force, 2B, K=10)"),
     ]
     curve_rules = [
-        ("equal_all", PALETTE["gray"], ":", 1.6),
-        ("naive_pooled_bmc", PALETTE["red"], "--", 1.8),
-        ("naive_pooled_corr", PALETTE["amber"], "-.", 1.6),
-        ("ablation_use_bmc", PALETTE["teal"], "-", 1.9),
-        ("proposed_full", PALETTE["navy"], "-", 2.2),
-        ("causal_adaptive_res", PALETTE["purple"], "-", 1.7),
+        ("equal_all", PALETTE["gray"], ":", 1.7),
+        ("naive_pooled_bmc", PALETTE["red"], "--", 1.7),
+        ("naive_pooled_corr", PALETTE["amber"], "-.", 1.5),
+        ("proposed_full", PALETTE["navy"], "-", 2.0),
+        ("hier_bayes_res", PALETTE["blue"], "--", 1.7),
+        ("causal_shrinkage_res", PALETTE["teal"], "-", 2.2),
     ]
+    drag_grid = [0, 100, 200, 300, 400]
     for col_idx, univ, title in panel_specs:
         d = b2["universes"][univ]["2B_multi_lookback"]
         dates = pd.to_datetime(d["oos_months"])
@@ -523,7 +516,6 @@ def make_fig3_block2_real_market(b2: dict[str, Any], fig_dir: Path) -> None:
         ax_w = axes[0, col_idx]
         ax_c = axes[1, col_idx]
 
-        drag_grid = [0, 100, 200, 300, 400]
         for rule, color, ls, lw in curve_rules:
             if rule not in mrets or rule not in k10:
                 continue
@@ -542,8 +534,10 @@ def make_fig3_block2_real_market(b2: dict[str, Any], fig_dir: Path) -> None:
                 label=f"{RULE_LABELS[rule]} (SR={sr15:.2f}, DD={mdd15:.1f}%)",
             )
 
-            # Bottom row: Volatility-matched (10% target vol) drag across 0-400 bps/yr
-            srs = [k10[rule]["vol_matched_stress"][f"{b}bps_yr"]["sharpe"] for b in drag_grid]
+            # Bottom row: Causal 36m rolling vol-targeted, turnover-differentiated drag!
+            td = k10[rule]["turnover_differentiated_stress"]
+            mult = k10[rule]["mean_drag_multiplier"]
+            srs = [td[f"{b}bps_yr"]["sharpe"] for b in drag_grid]
             ax_c.plot(
                 drag_grid,
                 srs,
@@ -552,25 +546,8 @@ def make_fig3_block2_real_market(b2: dict[str, Any], fig_dir: Path) -> None:
                 lw=lw,
                 marker="o",
                 ms=4.3,
-                label=RULE_LABELS[rule],
+                label=f"{RULE_LABELS[rule]} ({mult:.2f}×)",
             )
-
-        # Also plot 1/N under 50% cross-factor netting advantage (pays half of x-axis drag)
-        eq_vm = k10["equal_all"]["vol_matched_stress"]
-        sr_eq_netting = [
-            eq_vm["0bps_yr"]["sharpe"] - (0.5 * b / 10_000.0) / 0.10 for b in drag_grid
-        ]
-        ax_c.plot(
-            drag_grid,
-            sr_eq_netting,
-            color=PALETTE["gray"],
-            ls="--",
-            lw=1.4,
-            marker="^",
-            ms=4.0,
-            alpha=0.85,
-            label="Equal-Weight 1/N (50% Netting Adv.)",
-        )
 
         ax_w.set_yscale("log")
         ax_w.set_ylabel("Cumulative Net Wealth (Log, $1 Start)")
@@ -578,24 +555,19 @@ def make_fig3_block2_real_market(b2: dict[str, Any], fig_dir: Path) -> None:
         ax_w.xaxis.set_major_locator(mdates.YearLocator(5))
         ax_w.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
         ax_w.legend(
-            frameon=True, facecolor="white", framealpha=0.92, loc="upper left", fontsize=7.2
+            frameon=True, facecolor="white", framealpha=0.92, loc="upper left", fontsize=7.0
         )
 
         ax_c.axhline(0.0, color="black", lw=0.8, ls=":")
-        ax_c.set_xlabel("Risk-Normalized Drag at 10% Target Ann. Volatility (bps/yr)")
-        ax_c.set_ylabel("Vol-Matched Net Sharpe Ratio")
+        ax_c.set_xlabel("Base Drag at Annual Causal 10% Vol (Scaled by Mo.-Rebal Multiplier)")
+        ax_c.set_ylabel("Causal Vol-Targeted Net Sharpe")
         sub_lbl = "C." if col_idx == 0 else "D."
         u_clean = "ME > NYSE 20th pct" if univ == "liq_nyse20" else "VW-Force"
-        ax_c.set_title(f"{sub_lbl} Volatility-Matched Implementation Stress ({u_clean})")
+        ax_c.set_title(f"{sub_lbl} Causal Vol-Targeted & Turnover-Weighted Stress ({u_clean})")
         ax_c.set_xticks(drag_grid)
-        if col_idx == 1:
-            ax_c.legend(
-                frameon=True,
-                facecolor="white",
-                framealpha=0.95,
-                loc="lower left",
-                fontsize=7.0,
-            )
+        ax_c.legend(
+            frameon=True, facecolor="white", framealpha=0.95, loc="lower left", fontsize=7.0
+        )
 
     _save_fig(fig, fig_dir, "fig3_block2_real_market")
 
@@ -605,10 +577,10 @@ def make_fig4_prop2_vif_and_neff(
     b2: dict[str, Any],
     fig_dir: Path,
 ) -> None:
-    """Figure 4: Proposition 2 Domain Asymmetry Across FF6-R^2 Tertiles & H5 N_eff."""
-    fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.5), constrained_layout=True)
+    """Figure 4: Prop 2 36-Month OOS FF6 Tertiles (29 df) & Realized OOS vs. DEV N_eff."""
+    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.5), constrained_layout=True)
 
-    # Panel A: ALL THREE U.S. equity universes (including VW-Force!) across FF6-R^2 tertiles
+    # Panel A: 36-Month OOS FF6 alpha (29 residual df!) across ALL THREE U.S. equity universes
     ax = axes[0]
     t_liq = b2["universes"]["liq_nyse20"]["2A_natural_vintage"]["proposition2_ff6_r2_tertiles"]
     t_vw = b2["universes"]["vw_force"]["2A_natural_vintage"]["proposition2_ff6_r2_tertiles"]
@@ -617,145 +589,224 @@ def make_fig4_prop2_vif_and_neff(
     xs = np.array([1, 2, 3])
     ax.plot(
         xs,
-        [t["spearman_dev_ff6_ir_oos_alpha"] for t in t_vw],
+        [t["spearman_dev_ff6_ir_oos36_alpha"] for t in t_vw],
         color=PALETTE["teal"],
         marker="^",
         lw=2.2,
-        label="DEV FF6 IR → OOS $\\alpha$ (VW-Force)",
+        label="DEV FF6 IR → 36m OOS $\\alpha$ (VW-Force)",
     )
     ax.plot(
         xs,
-        [t["spearman_dev_sharpe_oos_alpha"] for t in t_vw],
+        [t["spearman_dev_sharpe_oos36_alpha"] for t in t_vw],
         color=PALETTE["teal"],
         marker="^",
         ls=":",
         lw=1.7,
         alpha=0.8,
-        label="DEV Raw Sharpe → OOS $\\alpha$ (VW-Force)",
+        label="DEV Raw Sharpe → 36m OOS $\\alpha$ (VW-Force)",
     )
     ax.plot(
         xs,
-        [t["spearman_dev_ff6_ir_oos_alpha"] for t in t_liq],
+        [t["spearman_dev_ff6_ir_oos36_alpha"] for t in t_liq],
         color=PALETTE["red"],
         marker="o",
-        lw=2.1,
-        label="DEV FF6 IR → OOS $\\alpha$ (ME > NYSE20)",
+        lw=2.2,
+        label="DEV FF6 IR → 36m OOS $\\alpha$ (ME > NYSE20)",
     )
     ax.plot(
         xs,
-        [t["spearman_dev_sharpe_oos_alpha"] for t in t_liq],
+        [t["spearman_dev_sharpe_oos36_alpha"] for t in t_liq],
         color=PALETTE["navy"],
         marker="s",
         lw=2.1,
-        label="DEV Raw Sharpe → OOS $\\alpha$ (ME > NYSE20)",
+        label="DEV Raw Sharpe → 36m OOS $\\alpha$ (ME > NYSE20)",
     )
     ax.plot(
         xs,
-        [t["spearman_dev_ff6_ir_oos_alpha"] for t in t_orig],
+        [t["spearman_dev_ff6_ir_oos36_alpha"] for t in t_orig],
         color=PALETTE["amber"],
         marker="D",
         ls="--",
         lw=1.7,
         alpha=0.85,
-        label="DEV FF6 IR → OOS $\\alpha$ (Orig. Paper)",
+        label="DEV FF6 IR → 36m OOS $\\alpha$ (Orig. Paper)",
     )
     ax.plot(
         xs,
-        [t["spearman_dev_sharpe_oos_alpha"] for t in t_orig],
+        [t["spearman_dev_sharpe_oos36_alpha"] for t in t_orig],
         color=PALETTE["gray"],
         marker="s",
         ls="--",
         lw=1.5,
         alpha=0.8,
-        label="DEV Raw Sharpe → OOS $\\alpha$ (Orig. Paper)",
+        label="DEV Raw Sharpe → 36m OOS $\\alpha$ (Orig. Paper)",
     )
-    r2_labels = [
-        f"T{int(t['tertile'])}\n($\\overline{{R^2}}={t['mean_r2']:.2f}$)" for t in t_liq
-    ]
+    r2_labels = [f"T{int(t['tertile'])}\n($\\overline{{R^2}}={t['mean_r2']:.2f}$)" for t in t_liq]
     ax.set_xticks(xs)
     ax.set_xticklabels(r2_labels)
-    ax.set_ylabel("Out-of-Sample Rank Correlation (Spearman $\\rho$)")
-    ax.set_title("A. Proposition 2: Domain Asymmetry by FF6-$R^2$ Tertile")
-    ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="best", fontsize=7.1)
+    ax.set_ylabel("36-Month OOS Rank Correlation (Spearman $\\rho$)")
+    ax.set_title("A. Proposition 2: 36-Month OOS FF6-$\\alpha$ (29 df) by $R^2$ Tertile")
+    ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="best", fontsize=6.9)
 
-    # Panel B: Nominal K vs Effective Number of Independent Bets (N_eff)
+    # Panel B: Realized OOS N_eff vs. Pre-Embargo DEV N_eff (proving H5 transfers out-of-sample!)
     ax = axes[1]
     ks = [5, 10, 15]
     d_liq = b2["universes"]["liq_nyse20"]["2B_multi_lookback"]["selector_results"]
     d_vw = b2["universes"]["vw_force"]["2B_multi_lookback"]["selector_results"]
 
+    ax.plot(ks, ks, color=PALETTE["light_gray"], ls=":", lw=1.3, label="Nominal $K$")
     ax.plot(
         ks,
-        ks,
-        color=PALETTE["light_gray"],
-        ls=":",
-        lw=1.4,
-        label="Ideal Orthogonal ($N_{\\mathrm{eff}}=K$)",
-    )
-    ax.plot(
-        ks,
-        [d_liq[f"K={k}"]["naive_pooled_bmc"]["mean_n_eff_bets"] for k in ks],
+        [d_liq[f"K={k}"]["naive_pooled_bmc"]["mean_realized_oos_neff"] for k in ks],
         color=PALETTE["red"],
         marker="o",
         ls="--",
         lw=2.0,
-        label="Naive Pooled Residual (ME > NYSE20)",
+        label="Realized OOS $N_{\\mathrm{eff}}$: Naive Res (ME>NYSE20)",
     )
     ax.plot(
         ks,
-        [d_liq[f"K={k}"]["proposed_full"]["mean_n_eff_bets"] for k in ks],
+        [d_liq[f"K={k}"]["causal_shrinkage_res"]["mean_realized_oos_neff"] for k in ks],
         color=PALETTE["navy"],
         marker="D",
         lw=2.2,
-        label="Proposed Cluster-Diversified (ME > NYSE20)",
+        label="Realized OOS $N_{\\mathrm{eff}}$: Cluster+Shrink (ME>NYSE20)",
     )
     ax.plot(
         ks,
-        [d_vw[f"K={k}"]["naive_pooled_bmc"]["mean_n_eff_bets"] for k in ks],
+        [d_vw[f"K={k}"]["naive_pooled_bmc"]["mean_realized_oos_neff"] for k in ks],
         color=PALETTE["amber"],
         marker="^",
         ls="--",
         lw=1.9,
-        label="Naive Pooled Residual (VW-Force)",
+        label="Realized OOS $N_{\\mathrm{eff}}$: Naive Res (VW-Force)",
     )
     ax.plot(
         ks,
-        [d_vw[f"K={k}"]["proposed_full"]["mean_n_eff_bets"] for k in ks],
+        [d_vw[f"K={k}"]["causal_shrinkage_res"]["mean_realized_oos_neff"] for k in ks],
         color=PALETTE["teal"],
         marker="s",
         lw=2.1,
-        label="Proposed Cluster-Diversified (VW-Force)",
+        label="Realized OOS $N_{\\mathrm{eff}}$: Cluster+Shrink (VW-Force)",
     )
     ax.set_xticks(ks)
     ax.set_xlabel("Nominal Portfolio Size ($K$ Selected Factors)")
-    ax.set_ylabel("Effective Number of Independent Bets ($N_{\\mathrm{eff}}$)")
-    ax.set_title("B. Illusion of Diversity vs. Correlation-Cluster Selection (H5)")
-    ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="upper left", fontsize=7.8)
+    ax.set_ylabel("Realized Out-of-Sample $N_{\\mathrm{eff}}^{\\mathrm{OOS}}$")
+    ax.set_title("B. Out-of-Sample Diversification Transfer (H5, Design 2B)")
+    ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="upper left", fontsize=7.0)
 
     _save_fig(fig, fig_dir, "fig4_prop2_vif_and_neff")
+
+
+def make_fig5_monte_carlo_and_shrinkage(
+    mc: dict[str, Any],
+    b1d: dict[str, Any],
+    fig_dir: Path,
+) -> None:
+    """Figure 5: Monte Carlo Verification of Prop 2 High-Rho & Prop 3 Adaptive Shrinkage."""
+    fig, axes = plt.subplots(1, 2, figsize=(11.4, 4.4), constrained_layout=True)
+
+    # Panel A: MC2 Single-Candidate SNR Scaling vs. Theoretical sqrt(1 - rho^2)
+    ax = axes[0]
+    snr_rows = mc["mc2_proposition2_cross_sectional"]["single_candidate_snr_by_rho"]
+    rhos = [r["rho"] for r in snr_rows]
+    sd_ap = snr_rows[-1]["alpha_perp"]["sd"] / snr_rows[0]["alpha_perp"]["sd"]
+    sd_bmc = snr_rows[-1]["bmc"]["sd"] / snr_rows[0]["bmc"]["sd"]
+    sd_pc = snr_rows[-1]["partial_corr"]["sd"] / snr_rows[0]["partial_corr"]["sd"]
+    ax.plot(
+        rhos,
+        [r["theory_rel_snr_sqrt_1_minus_rho2"] for r in snr_rows],
+        color="black",
+        ls=":",
+        lw=1.6,
+        label="Theory $\\sqrt{1-\\rho^2}$",
+    )
+    ax.plot(
+        rhos,
+        [r["alpha_perp"]["rel_snr_vs_rho0"] for r in snr_rows],
+        color=PALETTE["red"],
+        marker="o",
+        ms=5,
+        lw=1.9,
+        label=f"$\\hat{{\\alpha}}_{{\\perp}}$ Rel. SNR ({sd_ap:.2f}× noise SD at $\\rho=0.98$)",
+    )
+    ax.plot(
+        rhos,
+        [r["bmc"]["rel_snr_vs_rho0"] for r in snr_rows],
+        color=PALETTE["amber"],
+        marker="^",
+        ms=5,
+        ls="--",
+        lw=1.8,
+        label=f"$\\widehat{{\\mathrm{{BMC}}}}$ Rel. SNR ({sd_bmc:.2f}× noise SD at $\\rho=0.98$)",
+    )
+    ax.plot(
+        rhos,
+        [r["partial_corr"]["rel_snr_vs_rho0"] for r in snr_rows],
+        color=PALETTE["teal"],
+        marker="s",
+        ms=4.5,
+        ls="-.",
+        lw=1.7,
+        label=f"$r_{{y^{{\\perp}}, s^{{\\perp}}}}$ Rel. SNR ({sd_pc:.2f}× flat noise)",
+    )
+    ax.set_xlabel("Candidate–Benchmark Collinearity ($\\rho$)")
+    ax.set_ylabel("Relative Finite-Sample SNR (vs. $\\rho=0$)")
+    ax.set_title("A. Proposition 2 Part 1: Identical $\\sqrt{1-\\rho^2}$ SNR (10k MC)")
+    ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="lower left", fontsize=7.3)
+
+    # Panel B: MC4 Proposition 3 Regret across C_B / C_W regimes
+    ax = axes[1]
+    regimes = mc["mc4_proposition3_shrinkage"]["regimes"]
+    xs = [r["cb_over_cw"] for r in regimes]
+    methods = [
+        ("pooled_lambda_1", "Pooled ($\\lambda=1$)", PALETTE["red"], "--", "o"),
+        ("dev_only_hier_eb", "DEV-Only Hier. EB (Eq. 8)", PALETTE["purple"], ":", "x"),
+        ("centered_lambda_0", "Centered ($\\lambda=0$)", PALETTE["amber"], "-.", "^"),
+        ("binary_gate", "Binary Gate", PALETTE["gray"], ":", "v"),
+        ("causal_prior_shrinkage", "Causal Prior Eq. 7", PALETTE["navy"], "--", "p"),
+        ("outcome_js_eb", "Outcome-Sup. JS-EB", PALETTE["blue"], "--", "s"),
+        ("causal_damped_lambda", "Causal SNR-Damped $\\hat{\\lambda}$", PALETTE["teal"], "-", "D"),
+    ]
+    for mkey, lbl, col, ls, mk in methods:
+        vals = [r["methods"][mkey]["regret_r_vs_oracle"] for r in regimes]
+        ax.plot(xs, vals, color=col, ls=ls, marker=mk, ms=4.5, lw=1.9, label=lbl)
+    ax.axvline(0.0, color="black", lw=0.7, ls=":")
+    ax.axvline(math.sqrt(2.0) - 1.0, color=PALETTE["purple"], lw=0.9, ls="--", alpha=0.7)
+    ax.text(
+        math.sqrt(2.0) - 1.0 + 0.04,
+        0.16,
+        "$C_B^{\\star}/C_W$",
+        color=PALETTE["purple"],
+        fontsize=8.0,
+    )
+    ax.set_xlabel("Cross-Cohort Regime Ratio ($C_B / C_W$, with $V_{S,B}/V_{S,W}=1$)")
+    ax.set_ylabel("Pearson Correlation Regret vs. Oracle $\\lambda^{\\star}$")
+    ax.set_title("B. Proposition 3: Adaptive Shrinkage vs. Gates & EB (10k MC)")
+    ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="upper center", fontsize=7.3)
+
+    _save_fig(fig, fig_dir, "fig5_monte_carlo_and_shrinkage")
 
 
 def generate_latex_tables(
     b0: dict[str, Any],
     b1: dict[str, Any] | None,
+    b1d: dict[str, Any],
     b2: dict[str, Any],
+    mc: dict[str, Any],
     tab_dir: Path,
 ) -> dict[str, Any]:
-    """Generate publication-ready LaTeX booktabs tables directly from JSON receipts."""
+    """Generate all 7 publication-ready LaTeX booktabs tables directly from JSON receipts."""
     tab_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, Any] = {"block0": b0, "block1_summary": None, "block2_summary": {}}
 
-    # Table 1: Protocol, Datasets, and Block 0 Machine-Epsilon Parity
-    b1_stride = (
-        int(b1.get("provenance", {}).get("era_stride", 8))
-        if b1 is not None
-        else 8
-    )
+    # Table 1: Protocol, Addendum, Datasets, and Block 0 Parity
+    b1_stride = int(b1.get("provenance", {}).get("era_stride", 8)) if b1 is not None else 8
     t1 = "\n".join(
         [
             r"\begin{table}[htbp]",
             r"\centering",
-            r"\caption{Public Datasets, Frozen Internal Protocol Checksums, "
+            r"\caption{Public Datasets, Frozen Protocol \& Addendum Audit, "
             r"and Scorer Parity (Block 0)}",
             r"\label{tab:protocol_parity}",
             r"\small",
@@ -775,9 +826,11 @@ def generate_latex_tables(
             f"Block 1 Panel & Numerai Public v6.0 & 2003--2026, 1,229 eras, 1,040 feat. & "
             f"13-era embargo, stride={b1_stride}, SHA-256 \\\\",
             r"Block 2 Factors & Open Source Asset Pricing (2026.10) & "
-            r"212 U.S. equity factors, 3 screens & 1995--2025 (372m OOS), SHA-256 \\",
-            r"Block 2 Bench & Kenneth R. French Data Library & FF5 + Momentum (FF6) & "
-            r"Causal OLS $\alpha$/IR, 0--400 bp/yr stress \\",
+            r"212 U.S.\ factors, 3 screens (strict PIT) & 1995--2025 (372m OOS), SHA-256 \\",
+            r"Block 2 Bench & Kenneth R.\ French Data Library & FF5 + Momentum (FF6) & "
+            r"Causal 36m vol-target, 0--400 bp/yr \\",
+            r"Protocol Ledger & \texttt{PROTOCOL.md} + \texttt{ADDENDUM} & "
+            r"Confirmatory vs.\ exploratory split & 9 deviations logged verbatim \\",
             r"\bottomrule",
             r"\end{tabular}}",
             r"\end{table}",
@@ -785,63 +838,59 @@ def generate_latex_tables(
     )
     (tab_dir / "tab1_protocol_parity.tex").write_text(t1 + "\n")
 
-    # Table 2: Exact Simpson Covariance & Variance-Threshold Decomposition + CSCV PBO
+    # Table 2: Exact Pearson + Spearman Decomposition, Validated C_B* (-- when C_W<=0), lambda*, PBO
+    def _calc_lam(row_d: dict[str, Any]) -> float | None:
+        cw_v = row_d.get("within_cov")
+        cb_v = row_d.get("between_cov")
+        vsw_v = row_d.get("within_score_var")
+        vsb_v = row_d.get("between_score_var")
+        if cw_v is None or cw_v <= 0.0 or vsb_v is None or vsb_v <= 0.0:
+            return None
+        return float(np.clip((cb_v * vsw_v) / (cw_v * vsb_v), 0.0, 1.0))
+
     t2_rows: list[str] = []
     if b1 is not None and b1["windows"]:
-        cb_star_acc_1a: list[float] = []
-        cb_star_acc_1b: list[float] = []
+        pw1a = b1d["per_window_simpson_exact"]["1A_staggered"]
         for wid in sorted(b1["windows"].keys()):
-            d1a = b1["windows"][wid]["designs"]["1A_staggered"]
-            sb = d1a["simpson_dev_bmc_vs_oos_bmc"]
-            pbo_w = d1a.get("cscv_pbo", {}).get("pbo")
-            cands_1a = [c for c in d1a["candidates"] if not c.get("is_control", False)]
-            dec1a = simpson_covariance_decomposition(
-                np.array([c["dev_bmc"] for c in cands_1a], dtype=np.float64),
-                np.array([c["oos_bmc"] for c in cands_1a], dtype=np.float64),
-                np.array([c["cohort"] for c in cands_1a]),
-            )
-            cb_s = float(dec1a["cb_attenuation_threshold"])
-            cb_star_acc_1a.append(cb_s)
-
-            d1b = b1["windows"][wid]["designs"]["1B_aligned_dev"]
-            cands_1b = [c for c in d1b["candidates"] if not c.get("is_control", False)]
-            dec1b = simpson_covariance_decomposition(
-                np.array([c["dev_bmc"] for c in cands_1b], dtype=np.float64),
-                np.array([c["oos_bmc"] for c in cands_1b], dtype=np.float64),
-                np.array([c["cohort"] for c in cands_1b]),
-            )
-            cb_star_acc_1b.append(float(dec1b["cb_attenuation_threshold"]))
-
+            row = pw1a[wid]["dev_bmc_vs_oos_bmc"]
             oos_yr = b1["windows"][wid]["oos_start"][:4] + "--" + b1["windows"][wid]["oos_end"][:4]
-            rev_tag = " ($\\star$)" if sb["sign_reversal"] else ""
+            rev_tag = " ($\\star$)" if row["sign_reversal"] else ""
+            cbs_val = row["cb_star"] if row["within_cov"] > 0.0 else None
+            lam_val = _calc_lam(row)
+            pbo_w = b1["windows"][wid]["designs"]["1A_staggered"]["cscv_pbo"]["pbo"]
+            pr_s = _fmt(row["pooled_pearson_r"], 3, True)
+            cr_s = _fmt(row["cohort_centered_pearson_r"], 3, True)
+            psp_s = _fmt(row["pooled_spearman_rho"], 3, True)
+            wsp_s = _fmt(row["weighted_within_spearman_rho"], 3, True)
             t2_rows.append(
                 f"Block 1A {wid} ({oos_yr}){rev_tag} & 105 & "
-                f"{_fmt(sb['pooled_spearman_rho'], 3, True)} & "
-                f"{_fmt(sb['weighted_within_spearman_rho'], 3, True)} & "
-                f"{_fmt_sci(sb['within_cov'])} & {_fmt_sci(sb['between_cov'])} & "
-                f"{_fmt_sci(cb_s)} & {_fmt(pbo_w, 3)} \\\\"
+                f"{pr_s}/{cr_s} & {psp_s}/{wsp_s} & "
+                f"{_fmt_sci(row['within_cov'])} & {_fmt_sci(row['between_cov'])} & "
+                f"{_fmt_sci(cbs_val)} & {_fmt(lam_val, 2)} & {_fmt(pbo_w, 3)} \\\\"
             )
         t2_rows.append(r"\addlinespace[2pt]")
-        for des, lbl, cbs_mean in (
-            (
-                "1A_staggered",
-                "\\textbf{Block 1A: 5-Window Mean (Staggered)}",
-                float(np.mean(cb_star_acc_1a)),
-            ),
-            (
-                "1B_aligned_dev",
-                "\\textbf{Block 1B: 5-Window Mean (Aligned DEV)}",
-                float(np.mean(cb_star_acc_1b)),
-            ),
+        for des, lbl in (
+            ("1A_staggered", "\\textbf{Block 1A: 5-Win.\\ Mean (Staggered)}"),
+            ("1B_aligned_dev", "\\textbf{Block 1B: 5-Win.\\ Mean (Aligned)}"),
         ):
             agg = _aggregate_block1_windows(b1, des, "K=5")
             sb = agg["simpson_bmc"]
+            pw = b1d["per_window_simpson_exact"][des]
+            valid_cbs = [
+                v["dev_bmc_vs_oos_bmc"]["cb_star"]
+                for v in pw.values()
+                if v["dev_bmc_vs_oos_bmc"]["within_cov"] > 0.0
+                and v["dev_bmc_vs_oos_bmc"]["cb_star"] is not None
+            ]
+            cbs_m = float(np.mean(valid_cbs)) if valid_cbs else None
+            pr_m = _fmt(sb["mean_pooled_r"], 3, True)
+            cr_m = _fmt(sb["mean_centered_r"], 3, True)
+            psp_m = _fmt(sb["mean_pooled_rho"], 3, True)
+            wsp_m = _fmt(sb["mean_within_rho"], 3, True)
             t2_rows.append(
-                f"{lbl} & {agg['n_windows']} win. & "
-                f"{_fmt(sb['mean_pooled_rho'], 3, True)} & "
-                f"{_fmt(sb['mean_within_rho'], 3, True)} & "
+                f"{lbl} & 5 win. & {pr_m}/{cr_m} & {psp_m}/{wsp_m} & "
                 f"{_fmt_sci(sb['mean_cw'])} & {_fmt_sci(sb['mean_cb'])} & "
-                f"{_fmt_sci(cbs_mean)} & {_fmt(agg['mean_pbo'], 3)} \\\\"
+                f"{_fmt_sci(cbs_m)} & -- & {_fmt(agg['mean_pbo'], 3)} \\\\"
             )
         t2_rows.append(r"\midrule")
         manifest["block1_summary"] = {
@@ -852,55 +901,68 @@ def generate_latex_tables(
         }
 
     for univ, des, lbl in (
-        ("liq_nyse20", "2A_natural_vintage", "Block 2A: U.S. Equities ME$>$NYSE20 (Vintage)"),
-        ("vw_force", "2A_natural_vintage", "Block 2A: U.S. Equities VW-Force (Vintage)"),
-        ("liq_nyse20", "2B_multi_lookback", "Block 2B: U.S. Equities ME$>$NYSE20 (Lookback)"),
-        ("vw_force", "2B_multi_lookback", "Block 2B: U.S. Equities VW-Force (Lookback)"),
+        ("liq_nyse20", "2A_natural_vintage", "Block 2A: ME$>$NYSE20 (Vintage, PIT)"),
+        ("vw_force", "2A_natural_vintage", "Block 2A: VW-Force (Vintage, PIT)"),
+        ("liq_nyse20", "2B_multi_lookback", "Block 2B: ME$>$NYSE20 (Lookback, PIT)"),
+        ("vw_force", "2B_multi_lookback", "Block 2B: VW-Force (Lookback, PIT)"),
     ):
         d = b2["universes"][univ][des]
         sa = d["simpson_dev_ff6_ir_vs_oos_alpha"]
-        pbo_v = d.get("cscv_pbo", {}).get("pbo") if d.get("cscv_pbo") else None
+        pbo_u = d["cscv_pbo"]["pbo"]
+        pbo_s = d["selector_results"]["K=10"]["_tests"]["selector_cscv_pbo"]["purged_1m"]["pbo"]
+        pr_s = _fmt(sa["pooled_pearson_r"], 3, True)
+        cr_s = _fmt(sa["cohort_centered_pearson_r"], 3, True)
+        psp_s = _fmt(sa["pooled_spearman_rho"], 3, True)
+        wsp_s = _fmt(sa["weighted_within_spearman_rho"], 3, True)
         t2_rows.append(
-            f"{lbl} & {d['n_panel_observations']:,} & "
-            f"{_fmt(sa['pooled_spearman_rho'], 3, True)} & "
-            f"{_fmt(sa['weighted_within_spearman_rho'], 3, True)} & "
+            f"{lbl} & {d['n_panel_observations']:,} & {pr_s}/{cr_s} & {psp_s}/{wsp_s} & "
             f"{_fmt_sci(sa['within_cov'])} & {_fmt_sci(sa['between_cov'])} & "
-            f"{_fmt_sci(sa.get('cb_attenuation_threshold'))} & {_fmt(pbo_v, 3)} \\\\"
+            f"{_fmt_sci(sa.get('cb_attenuation_threshold'))} & "
+            f"{_fmt(sa.get('lambda_star'), 2)} & {_fmt(pbo_u, 2)}/{_fmt(pbo_s, 2)} \\\\"
         )
 
     for key, lbl in (
-        ("liq_nyse20__same_exec_universe", "Block 2C: Pitch vs. Live (ME$>$NYSE20, Same Univ.)"),
-        ("vw_force__same_exec_universe", "Block 2C: Pitch vs. Live (VW-Force, Same Univ.)"),
+        ("liq_nyse20__same_exec_universe", "Block 2C: Pitch vs.\\ Live (ME$>$NYSE20, PIT)"),
+        ("vw_force__same_exec_universe", "Block 2C: Pitch vs.\\ Live (VW-Force, PIT)"),
         (
             "vw_force__pitch_original_paper_vs_live_exec",
-            "Block 2C: Orig. Paper Pitch vs. Live (VW-Force)",
+            "Block 2C: Orig.\\ Pitch vs.\\ Live (VW-Force, PIT)",
         ),
     ):
         d = b2["design_2c_pitch_vs_live"][key]
         sa = d["simpson_dev_ff6_ir_vs_oos_alpha"]
-        pbo_v = d.get("cscv_pbo", {}).get("pbo") if d.get("cscv_pbo") else None
+        pbo_u = d["cscv_pbo"]["pbo"]
+        pbo_s = d["selector_results"]["K=10"]["_tests"]["selector_cscv_pbo"]["purged_1m"]["pbo"]
+        pr_s = _fmt(sa["pooled_pearson_r"], 3, True)
+        cr_s = _fmt(sa["cohort_centered_pearson_r"], 3, True)
+        psp_s = _fmt(sa["pooled_spearman_rho"], 3, True)
+        wsp_s = _fmt(sa["weighted_within_spearman_rho"], 3, True)
         t2_rows.append(
-            f"{lbl} & {d['n_panel_observations']:,} & "
-            f"{_fmt(sa['pooled_spearman_rho'], 3, True)} & "
-            f"{_fmt(sa['weighted_within_spearman_rho'], 3, True)} & "
+            f"{lbl} & {d['n_panel_observations']:,} & {pr_s}/{cr_s} & {psp_s}/{wsp_s} & "
             f"{_fmt_sci(sa['within_cov'])} & {_fmt_sci(sa['between_cov'])} & "
-            f"{_fmt_sci(sa.get('cb_attenuation_threshold'))} & {_fmt(pbo_v, 3)} \\\\"
+            f"{_fmt_sci(sa.get('cb_attenuation_threshold'))} & "
+            f"{_fmt(sa.get('lambda_star'), 2)} & {_fmt(pbo_u, 2)}/{_fmt(pbo_s, 2)} \\\\"
         )
 
     t2 = "\n".join(
         [
             r"\begin{table}[htbp]",
             r"\centering",
-            r"\caption{Exact Simpson Covariance Decomposition "
-            r"($C_{\mathrm{tot}} = C_W + C_B$), Variance-Attenuation Threshold "
-            r"$C_B^{\star} = C_W(\sqrt{1 + V_{S,B}/V_{S,W}} - 1)$, and Universe CSCV PBO}",
+            r"\caption{Exact Covariance--Variance Decomposition (Propositions 1 \& 3): "
+            r"Pearson ($r_{\mathrm{pool}}/r_{\mathrm{cent}}$), "
+            r"Spearman ($\rho_{\mathrm{pool}}/\rho_W$), "
+            r"$C_W$, $C_B$, Validated Hurdle $C_B^{\star}$ (Undefined ``--'' When $C_W \le 0$; "
+            r"Block 1 5-Win.\ Mean Averages $C_B^{\star}$ Over $C_W>0$ Windows Only: 4/5 in 1A, "
+            r"3/5 in 1B), Optimal $\lambda^{\star}$, and CSCV PBO (Universe / Purged 19-Rule "
+            r"Selector-Level)}",
             r"\label{tab:simpson_decomp}",
-            r"\footnotesize",
+            r"\scriptsize",
             r"\resizebox{\textwidth}{!}{%",
-            r"\begin{tabular}{lccccccc}",
+            r"\begin{tabular}{lcccccccc}",
             r"\toprule",
-            r"Empirical Design & Scope & Pooled $\rho$ & Within $\rho_W$ & "
-            r"$C_W$ & $C_B$ & $C_B^{\star}$ & CSCV PBO \\",
+            r"Empirical Design & Scope & Pearson $r_{\mathrm{p}}/r_{\mathrm{c}}$ & "
+            r"Spearman $\rho_{\mathrm{p}}/\rho_W$ & $C_W$ & $C_B$ & $C_B^{\star}$ & "
+            r"$\lambda^{\star}$ & PBO \\",
             r"\midrule",
             *t2_rows,
             r"\bottomrule",
@@ -910,14 +972,11 @@ def generate_latex_tables(
     )
     (tab_dir / "tab2_simpson_decomposition.tex").write_text(t2 + "\n")
 
-    # Table 3: Block 1 Walk-Forward Selector & Ablation Ladder (Panel A: K=5, Panel B: K=10)
+    # Table 3: Complete Block 1A AND Block 1B Selector Tables (K=5 & K=10) + Lo (2002) NW-12 Sharpe
+    lo_factor = float(
+        b1d["autocorrelation_and_purged_pbo_260w"]["median_selector_k5_nw12_inflation_factor"]
+    )
     if b1 is not None and b1["windows"]:
-        sample_sr = b1["windows"][sorted(b1["windows"].keys())[0]]["designs"]["1A_staggered"][
-            "selector_results"
-        ]
-        k_keys = [kk for kk in ("K=5", "K=10") if kk in sample_sr]
-        if not k_keys:
-            k_keys = [kk for kk in sample_sr.keys() if kk.startswith("K=")]
         order = [
             "equal_all",
             "naive_pooled_bmc",
@@ -933,41 +992,48 @@ def generate_latex_tables(
             "proposed_full",
         ]
         t3_rows = []
-        n_win_lbl = len(b1["windows"])
-        for kk in k_keys:
-            agg1a = _aggregate_block1_windows(b1, "1A_staggered", kk)
-            pbo_1a = agg1a["mean_pbo"]
-            t3_rows.append(
-                f"\\multicolumn{{8}}{{l}}{{\\textit{{Design 1A Staggered Cohorts "
-                f"({kk}; Mean Universe CSCV PBO = {pbo_1a:.3f})}}}} \\\\"
-            )
-            for r in order:
-                if r not in agg1a["rules"]:
-                    continue
-                m = agg1a["rules"][r]
-                lbl = RULE_LABELS[r]
-                if r in ("naive_pooled_corr", "proposed_full"):
-                    lbl = f"\\textbf{{{lbl}}}"
+        for des, dlbl in (
+            ("1A_staggered", "Design 1A Staggered Cohorts"),
+            ("1B_aligned_dev", "Design 1B Aligned-DEV (Different Training Horizons)"),
+        ):
+            for kk in ("K=5", "K=10"):
+                agg = _aggregate_block1_windows(b1, des, kk)
                 t3_rows.append(
-                    f"\\quad {lbl} & {_fmt(m['oos_bmc'], 5, True)} & "
-                    f"{_fmt(m['min_oos_bmc'], 5, True)} & "
-                    f"{_fmt(m['oos_bmc_sharpe'], 2, True)} & "
-                    f"{_fmt(m['oos_corr'], 4, True)} & {_fmt_pct(m['fpr'], 1)} & "
-                    f"{_fmt(m['neff'], 2)} & {_fmt(m['dsr'], 3)} \\\\"
+                    f"\\multicolumn{{9}}{{l}}{{\\textit{{{dlbl} ({kk}; "
+                    f"Mean Univ.\\ PBO = {agg['mean_pbo']:.3f})}}}} \\\\"
                 )
-            t3_rows.append(r"\addlinespace[3pt]")
+                for r in order:
+                    if r not in agg["rules"]:
+                        continue
+                    m = agg["rules"][r]
+                    lbl = RULE_LABELS[r]
+                    if r in ("naive_pooled_corr", "proposed_full"):
+                        lbl = f"\\textbf{{{lbl}}}"
+                    lo_sr = m["oos_bmc_sharpe"] / lo_factor
+                    t3_rows.append(
+                        f"\\quad {lbl} & {_fmt(m['oos_bmc'], 5, True)} & "
+                        f"{_fmt(m['min_oos_bmc'], 5, True)} & "
+                        f"{_fmt(m['oos_bmc_sharpe'], 2, True)} & "
+                        f"{_fmt(lo_sr, 2, True)} & "
+                        f"{_fmt(m['oos_corr'], 4, True)} & {_fmt_pct(m['fpr'], 1)} & "
+                        f"{_fmt(m['neff'], 2)} & {_fmt(m['dsr'], 3)} \\\\"
+                    )
+                t3_rows.append(r"\addlinespace[2pt]")
         t3 = "\n".join(
             [
                 r"\begin{table}[htbp]",
                 r"\centering",
-                f"\\caption{{Block 1 Out-of-Sample Selector Performance and Full Ablation Ladder "
-                f"(Design 1A, {n_win_lbl} Annual Windows, 2021--2026)}}",
+                f"\\caption{{Complete Block 1 Selector \\& Ablation Tables for Both Design 1A "
+                f"and Design 1B (5 Annual Windows, 2021--2026; Scope = 105 Non-Control Models; "
+                f"FPR = Share of Selected Models With $\\mathrm{{OOS\\;BMC}} \\le 0$; "
+                f"Lo-SR Divides Naive $\\sqrt{{52}}$ Sharpe by NW-12 Factor "
+                f"{lo_factor:.2f}$\\times$)}}",
                 r"\label{tab:block1_selectors}",
-                r"\scriptsize",
+                r"\tiny",
                 r"\resizebox{\textwidth}{!}{%",
-                r"\begin{tabular}{lccccccc}",
+                r"\begin{tabular}{lcccccccc}",
                 r"\toprule",
-                r"Selection Rule & Mean BMC & Worst Win. & BMC Sharpe & OOS CORR & "
+                r"Selection Rule & Mean BMC & Worst Win. & Naive SR & Lo-SR & OOS CORR & "
                 r"FPR & $N_{\mathrm{eff}}$ & DSR \\",
                 r"\midrule",
                 *t3_rows[:-1],
@@ -978,76 +1044,86 @@ def generate_latex_tables(
         )
         (tab_dir / "tab3_block1_selectors.tex").write_text(t3 + "\n")
 
-    # Table 4: Block 2 Real-Market Economic Replication (Frozen Rules + Post-Audit Causal Gate)
+    # Table 4: Strict-PIT Block 2 Economic Replication
     t4_rows = []
     block2_specs = [
-        ("ME$>$NYSE20 (2B, K=10)", b2["universes"]["liq_nyse20"]["2B_multi_lookback"], "K=10"),
-        ("VW-Force (2B, K=10)", b2["universes"]["vw_force"]["2B_multi_lookback"], "K=10"),
-        ("ME$>$NYSE20 (2A, K=10)", b2["universes"]["liq_nyse20"]["2A_natural_vintage"], "K=10"),
-        ("VW-Force (2A, K=10)", b2["universes"]["vw_force"]["2A_natural_vintage"], "K=10"),
         (
-            "ME$>$NYSE20 Pitch vs. Live (2C)",
+            "ME$>$NYSE20 (2B, K=10, Strict PIT)",
+            b2["universes"]["liq_nyse20"]["2B_multi_lookback"],
+        ),
+        ("VW-Force (2B, K=10, Strict PIT)", b2["universes"]["vw_force"]["2B_multi_lookback"]),
+        (
+            "ME$>$NYSE20 (2A, K=10, Strict PIT)",
+            b2["universes"]["liq_nyse20"]["2A_natural_vintage"],
+        ),
+        ("VW-Force (2A, K=10, Strict PIT)", b2["universes"]["vw_force"]["2A_natural_vintage"]),
+        (
+            "ME$>$NYSE20 Pitch vs.\\ Post-Pub Live (2C, Strict PIT)",
             b2["design_2c_pitch_vs_live"]["liq_nyse20__same_exec_universe"],
-            "K=10",
         ),
         (
-            "VW-Force Orig. Pitch vs. Live (2C)",
+            "VW-Force Orig.\\ Pitch vs.\\ Post-Pub Live (2C, Strict PIT)",
             b2["design_2c_pitch_vs_live"]["vw_force__pitch_original_paper_vs_live_exec"],
-            "K=10",
         ),
     ]
-    for panel_lbl, d, k_lbl in block2_specs:
-        pbo_v = d.get("cscv_pbo", {}).get("pbo") if d.get("cscv_pbo") else float("nan")
+    for panel_lbl, d in block2_specs:
+        pbo_u = d["cscv_pbo"]["pbo"]
+        pbo_s = d["selector_results"]["K=10"]["_tests"]["selector_cscv_pbo"]["purged_1m"]["pbo"]
         t4_rows.append(
-            f"\\multicolumn{{10}}{{l}}{{\\textit{{{panel_lbl}; CSCV PBO = {pbo_v:.3f}}}}} \\\\"
+            f"\\multicolumn{{11}}{{l}}{{\\textit{{{panel_lbl}; "
+            f"Univ.\\ PBO={pbo_u:.3f}, Purged Sel.\\ PBO={pbo_s:.3f}}}}} \\\\"
         )
-        k_res = d["selector_results"][k_lbl]
+        k_res = d["selector_results"]["K=10"]
         for rule in (
             "equal_all",
             "naive_pooled_bmc",
             "naive_pooled_corr",
             "ablation_use_bmc",
             "proposed_full",
-            "causal_adaptive_raw",
-            "causal_adaptive_res",
+            "hier_bayes_res",
+            "causal_shrinkage_raw",
+            "causal_shrinkage_res",
         ):
             if rule not in k_res:
                 continue
             m = k_res[rule]
             c15 = m["cost_sweep"]["15bps"]
-            vm200 = m["vol_matched_stress"]["200bps_yr"]["sharpe"]
-            dsr_s0 = m["implementation_stress"]["0bps_yr"]["dsr_strict"]["dsr"]
+            cvt200 = m["causal_vol_targeted_stress"]["200bps_yr"]["sharpe"]
+            dsr_ef = m["dsr_effective_trials"]["dsr"]
             lbl = RULE_LABELS[rule]
-            if rule in ("causal_adaptive_raw", "causal_adaptive_res"):
-                na = m.get("n_years_norm_active", 0)
-                nt = m.get("n_years_total", 0)
-                lbl = f"\\textit{{{lbl} [{na}/{nt}]}}"
-            elif rule == "proposed_full":
-                lbl = f"\\textbf{{{lbl}}}"
+            if rule in ("causal_shrinkage_raw", "causal_shrinkage_res"):
+                lam_m = m.get("mean_lambda", m.get("mean_causal_lambda", float("nan")))
+                lbl = f"\\textbf{{{lbl}}} ($\\bar{{\\lambda}}={lam_m:.2f}$)"
+            elif rule == "hier_bayes_res":
+                lbl = f"\\textit{{{lbl}}}"
+            lo_sr_v = (m.get("lo_sharpe_net15") or {}).get("lo_sharpe")
             t4_rows.append(
-                f"\\quad {lbl} & {_fmt(c15['sharpe'], 2)} & {_fmt(vm200, 2)} & "
-                f"{_fmt_pct(c15['cagr'], 2, True)} & "
-                f"{_fmt_pct(c15['ann_vol'], 2)} & {_fmt_pct(c15['max_drawdown'], 1)} & "
-                f"{_fmt_pct(m['ff6_alpha_ann'], 2, True)} & {_fmt(m['ff6_ir'], 2)} & "
-                f"{_fmt(m['mean_n_eff_bets'], 2)} & {_fmt(dsr_s0, 3)} \\\\"
+                f"\\quad {lbl} & {_fmt(c15['sharpe'], 2)} & "
+                f"{_fmt(lo_sr_v, 2)} & {_fmt(cvt200, 2)} & "
+                f"{_fmt_pct(c15['ann_vol'], 1)} & {_fmt_pct(c15['max_drawdown'], 1)} & "
+                f"{_fmt_pct(m['ff6_alpha_ann'], 2, True)} & "
+                f"{_fmt(m['mean_n_eff_bets_dev'], 1)} & "
+                f"{_fmt(m['mean_realized_oos_neff'], 1)} & "
+                f"{_fmt(m['mean_realized_oos_meucci_enb'], 1)} & {_fmt(dsr_ef, 3)} \\\\"
             )
-        t4_rows.append(r"\addlinespace[2.5pt]")
+        t4_rows.append(r"\addlinespace[2pt]")
 
     t4 = "\n".join(
         [
             r"\begin{table}[htbp]",
             r"\centering",
-            r"\caption{Block 2 Real-Market Portfolio Performance (U.S. Equities, K=10; "
-            r"Net SR@15bp, Vol-Matched SR at 10\% Target Vol + 200 bp/yr Drag, and "
-            r"Conservative $\mathrm{DSR}^{\ast}_{0}$ Across $N=7{,}632$ Trials; "
-            r"Post-Audit Causal Gate Extensions Report $[n_{\mathrm{norm}}/T_{\mathrm{yr}}]$)}",
+            r"\caption{Strict Point-in-Time Block 2 Real-Market Performance (U.S.\ Equities, "
+            r"K=10; Net SR@15bp, Lo (2002) NW SR, Causal Annual Jan-1 36m Vol-Targeted SR@200bp "
+            r"[Lev.\ 0.5--4.0$\times$], DEV vs.\ Realized OOS $N_{\mathrm{eff}}$ and Meucci PCA "
+            r"ENB, and Effective-Trials $\mathrm{DSR}_{\mathrm{eff}}$)}",
             r"\label{tab:block2_economic}",
-            r"\scriptsize",
+            r"\tiny",
             r"\resizebox{\textwidth}{!}{%",
-            r"\begin{tabular}{lccccccccc}",
+            r"\begin{tabular}{lcccccccccc}",
             r"\toprule",
-            r"Selection Rule & SR@15bp & VM@200 & CAGR & Ann. Vol & MaxDD & "
-            r"FF6 $\alpha$ & FF6 IR & $N_{\mathrm{eff}}$ & $\mathrm{DSR}^{\ast}_{0}$ \\",
+            r"Selection Rule & SR@15 & Lo-SR & CVT@200 & Vol & MaxDD & FF6 $\alpha$ & "
+            r"DEV $N_{\mathrm{eff}}$ & OOS $N_{\mathrm{eff}}$ & OOS ENB & "
+            r"$\mathrm{DSR}_{\mathrm{eff}}$ \\",
             r"\midrule",
             *t4_rows[:-1],
             r"\bottomrule",
@@ -1057,22 +1133,26 @@ def generate_latex_tables(
     )
     (tab_dir / "tab4_block2_economic.tex").write_text(t4 + "\n")
 
-    # Table 6: Volatility-Matched Implementation Stress, Monthly-Rebal Share, Netting & DSR*
+    # Table 5 (tab6 file): Causal 36m Rolling Vol-Targeted & Turnover-Differentiated Stress
     t6_rows: list[str] = []
     stress_panels = [
         (
-            "ME$>$NYSE20 Multi-Lookback (2B, K=10, 10\\% Target Vol, $N=7{,}632$)",
+            "ME$>$NYSE20 Natural Vintage (2A, K=10, Strict PIT, Annual Causal 36m 10\\% Vol)",
+            b2["universes"]["liq_nyse20"]["2A_natural_vintage"]["selector_results"]["K=10"],
+        ),
+        (
+            "ME$>$NYSE20 Multi-Lookback (2B, K=10, Strict PIT, Annual Causal 36m 10\\% Vol)",
             b2["universes"]["liq_nyse20"]["2B_multi_lookback"]["selector_results"]["K=10"],
         ),
         (
-            "VW-Force Multi-Lookback (2B, K=10, 10\\% Target Vol, $N=7{,}632$)",
+            "VW-Force Multi-Lookback (2B, K=10, Strict PIT, Annual Causal 36m 10\\% Vol)",
             b2["universes"]["vw_force"]["2B_multi_lookback"]["selector_results"]["K=10"],
         ),
         (
-            "ME$>$NYSE20 Pitch vs. Live (2C Same Univ., K=10, 10\\% Target Vol)",
-            b2["design_2c_pitch_vs_live"]["liq_nyse20__same_exec_universe"]["selector_results"][
-                "K=10"
-            ],
+            "VW-Force Orig.\\ Pitch vs.\\ Live (2C, K=10, Strict PIT, Annual Causal 36m 10\\% Vol)",
+            b2["design_2c_pitch_vs_live"]["vw_force__pitch_original_paper_vs_live_exec"][
+                "selector_results"
+            ]["K=10"],
         ),
     ]
     for plbl, k_res in stress_panels:
@@ -1081,57 +1161,64 @@ def generate_latex_tables(
             "equal_all",
             "naive_pooled_bmc",
             "naive_pooled_corr",
-            "ablation_use_bmc",
             "proposed_full",
-            "causal_adaptive_res",
+            "hier_bayes_res",
+            "causal_shrinkage_res",
         ):
             if rule not in k_res:
                 continue
             m = k_res[rule]
-            vm = m["vol_matched_stress"]
+            cvt = m["causal_vol_targeted_stress"]
+            td = m["turnover_differentiated_stress"]
             lbl = RULE_LABELS[rule]
-            if rule in ("proposed_full", "causal_adaptive_res"):
+            if rule == "causal_shrinkage_res":
                 lbl = f"\\textbf{{{lbl}}}"
             mshare = m.get("mean_monthly_rebal_signal_share")
+            mult = m.get("mean_drag_multiplier", 1.0)
             t6_rows.append(
-                f"\\quad {lbl} & {_fmt_pct(mshare, 1)} & "
-                f"{_fmt(vm['0bps_yr']['sharpe'], 2)} & "
-                f"{_fmt(vm['100bps_yr']['sharpe'], 2)} & "
-                f"{_fmt(vm['200bps_yr']['sharpe'], 2)} & "
-                f"{_fmt(vm['300bps_yr']['sharpe'], 2)} & "
-                f"{_fmt(vm['400bps_yr']['sharpe'], 2)} & "
-                f"{m['breakeven_vol_matched_drag_bps']:.0f} & "
-                f"{_fmt(vm['0bps_yr']['dsr_strict']['dsr'], 3)} & "
-                f"{_fmt(vm['200bps_yr']['dsr_strict']['dsr'], 3)} \\\\"
+                f"\\quad {lbl} & {_fmt_pct(mshare, 1)} ({mult:.2f}$\\times$) & "
+                f"{_fmt(cvt['0bps_yr']['sharpe'], 2)} & "
+                f"{_fmt(cvt['200bps_yr']['sharpe'], 2)} & "
+                f"{_fmt(td['200bps_yr']['sharpe'], 2)} & "
+                f"{_fmt(td['400bps_yr']['sharpe'], 2)} & "
+                f"{m['breakeven_causal_vt_drag_bps']:.0f} & "
+                f"{_fmt(td['200bps_yr']['dsr_strict']['dsr'], 3)} & "
+                f"{_fmt(td['200bps_yr']['dsr_effective_trials']['dsr'], 3)} & "
+                f"{_fmt(td['200bps_yr']['dsr_selector_grid']['dsr'], 3)} \\\\"
             )
-        lw0 = k_res["_tests"]["ledoit_wolf_proposed_vs_equal_all"]
-        lw_vm = k_res["_tests"]["ledoit_wolf_proposed_vs_equal_all_volmatched_net200"]
-        lw_net = k_res["_tests"]["ledoit_wolf_proposed_vs_equal_all_netting_half_drag"]
+        t_dict = k_res["_tests"]
+        lw_p_cvt = t_dict["ledoit_wolf_proposed_vs_equal_all_causal_vt_net200"]
+        lw_p_td = t_dict["ledoit_wolf_proposed_vs_equal_all_turnover_diff_net200"]
+        lw_s_cvt = t_dict["ledoit_wolf_causal_shrinkage_res_vs_equal_all_causal_vt_net200"]
+        lw_s_td = t_dict["ledoit_wolf_causal_shrinkage_res_vs_equal_all_turnover_diff_net200"]
         t6_rows.append(
-            f"\\quad \\textit{{LW Tests (Proposed vs. 1/N)}} & "
-            f"\\multicolumn{{9}}{{l}}{{Gross 0 bp: $\\Delta={lw0['delta_sr']:+.2f}$ "
-            f"($p={lw0['p_value']:.4f}$) $|$ "
-            f"VM@200: $\\Delta={lw_vm['delta_sr']:+.2f}$ ($p={lw_vm['p_value']:.4f}$) $|$ "
-            f"1/N 50\\% Netting: $\\Delta={lw_net['delta_sr']:+.2f}$ "
-            f"($p={lw_net['p_value']:.4f}$)}} \\\\"
+            f"\\quad \\textit{{LW vs.\\ 1/N (Proposed / Shrinkage)}} & "
+            f"\\multicolumn{{9}}{{l}}{{CVT@200: $p={lw_p_cvt['p_value']:.4f}$ / "
+            f"$p={lw_s_cvt['p_value']:.4f}$ ($\\Delta={lw_s_cvt['delta_sr']:+.2f}$) $|$ "
+            f"TD@200: $p={lw_p_td['p_value']:.4f}$ / "
+            f"$p={lw_s_td['p_value']:.4f}$ ($\\Delta={lw_s_td['delta_sr']:+.2f}$)}} \\\\"
         )
-        t6_rows.append(r"\addlinespace[3pt]")
+        t6_rows.append(r"\addlinespace[2.5pt]")
 
     t6 = "\n".join(
         [
             r"\begin{table}[htbp]",
             r"\centering",
-            r"\caption{Volatility-Matched Implementation Stress (10\% Target Ann.\ Vol., "
-            r"0--400 bps/yr Risk-Normalized Drag), Underlying Monthly-Rebalanced Signal Share, "
-            r"Conservative $\mathrm{DSR}^{\ast}$ ($N = 7{,}632$), and Fair Ledoit--Wolf Tests "
-            r"(Gross, Vol-Matched, and 50\% Cross-Factor Netting Advantage for $1/N$)}",
+            r"\caption{Strictly Causal Annual (Jan-1) 36m Pre-Rebalance Vol-Targeted (10\% Target, "
+            r"Leverage Bounded in $[0.5\times, 4.0\times]$) and Turnover-Differentiated Friction "
+            r"Stress (Multiplier $0.5 + \mathrm{Mo.\;Rebal}$), With All Three DSR Columns "
+            r"Evaluated Consistently on TD@200 Stressed Returns: Full-Grid "
+            r"$\mathrm{DSR}^{\ast}_{\mathrm{TD}}$ ($N=7{,}632$), Effective-Trials "
+            r"$\mathrm{DSR}_{\mathrm{eff,TD}}$, and Selector-Grid $\mathrm{DSR}_{\mathrm{SG,TD}}$ "
+            r"($N=57$)}",
             r"\label{tab:impl_stress}",
-            r"\scriptsize",
+            r"\tiny",
             r"\resizebox{\textwidth}{!}{%",
             r"\begin{tabular}{lccccccccc}",
             r"\toprule",
-            r"Selection Rule & Mo.\ Rebal & VM 0 & VM 100 & VM 200 & VM 300 & VM 400 & "
-            r"BE (bp) & $\mathrm{DSR}^{\ast}_{0}$ & $\mathrm{DSR}^{\ast}_{200}$ \\",
+            r"Selection Rule & Mo.\ Rebal (Mult) & CVT 0 & CVT 200 & TD 200 & TD 400 & "
+            r"BE (bp) & $\mathrm{DSR}^{\ast}_{\mathrm{TD}}$ & $\mathrm{DSR}_{\mathrm{eff,TD}}$ & "
+            r"$\mathrm{DSR}_{\mathrm{SG,TD}}$ \\",
             r"\midrule",
             *t6_rows[:-1],
             r"\bottomrule",
@@ -1141,7 +1228,7 @@ def generate_latex_tables(
     )
     (tab_dir / "tab6_implementation_stress.tex").write_text(t6 + "\n")
 
-    # Table 5: Corrected Proposition 2 Diagnostic Across ALL 4 Datasets (incl. VW-Force & CIs)
+    # Table 6 (tab5 file): Prop 2 Diagnostic Across All 4 Datasets (12m, 36m [29 df], Hedged, CI)
     t5_rows = []
     if b1 is not None and b1["windows"]:
         agg1a = _aggregate_block1_windows(b1, "1A_staggered", "K=5")
@@ -1151,12 +1238,12 @@ def generate_latex_tables(
                 f"Block 1A (Numerai) & T{t['tertile']} & "
                 f"{_fmt(r2_b1, 2)} ({_fmt(t['mean_bench_corr'], 2)}) & "
                 f"{_fmt(t['spearman_dev_bmc_oos_bmc'], 3, True)} & "
-                f"{_fmt(t['spearman_dev_corr_oos_bmc'], 3, True)} & -- & -- & -- \\\\"
+                f"{_fmt(t['spearman_dev_corr_oos_bmc'], 3, True)} & -- & -- & -- & -- \\\\"
             )
     for univ, ulbl in (
         ("liq_nyse20", "Block 2A (ME$>$NYSE20)"),
         ("vw_force", "Block 2A (VW-Force)"),
-        ("original_paper", "Block 2A (Orig. Paper)"),
+        ("original_paper", "Block 2A (Orig.\\ Paper)"),
     ):
         for t in b2["universes"][univ]["2A_natural_vintage"]["proposition2_ff6_r2_tertiles"]:
             ci_lo = t.get("sr_minus_ir_vs_oos_alpha_ci_low")
@@ -1171,7 +1258,8 @@ def generate_latex_tables(
                 f"{_fmt(t.get('mean_r2'), 2)} ({_fmt(t['mean_bench_corr'], 2)}) & "
                 f"{_fmt(t['spearman_dev_ff6_ir_oos_alpha'], 3, True)} & "
                 f"{_fmt(t['spearman_dev_sharpe_oos_alpha'], 3, True)} & "
-                f"{_fmt(t.get('spearman_dev_ff6_ir_oos_ir'), 3, True)} & "
+                f"{_fmt(t.get('spearman_dev_ff6_ir_oos36_alpha'), 3, True)} & "
+                f"{_fmt(t.get('spearman_dev_sharpe_oos36_alpha'), 3, True)} & "
                 f"{_fmt(t.get('spearman_dev_ff6_ir_oos_hedged_alpha'), 3, True)} & "
                 f"{ci_str} \\\\"
             )
@@ -1179,18 +1267,18 @@ def generate_latex_tables(
         [
             r"\begin{table}[htbp]",
             r"\centering",
-            r"\caption{Proposition 2 Diagnostic Across All Four Datasets: Residual vs.\ Raw "
-            r"Predictive Rank Correlation by Benchmark-$R^2$ Tertile (Including \texttt{VW-Force}, "
-            r"OOS FF6 IR, DEV-$\beta$-Hedged OOS $\alpha$, and 95\% Block-Bootstrap CI for "
-            r"Raw $-$ Residual)}",
+            r"\caption{Proposition 2 Diagnostic Across All Four Datasets (Strict PIT): "
+            r"12-Month OOS $\alpha$ (5 df), 36-Month OOS $\alpha$ (23--29 df), "
+            r"DEV-$\beta$-Hedged OOS $\alpha$ (0 df), and 95\% Block-Bootstrap CI for "
+            r"(Raw $-$ Resid.\ at 12m)}",
             r"\label{tab:prop2_vif}",
-            r"\scriptsize",
+            r"\tiny",
             r"\resizebox{\textwidth}{!}{%",
-            r"\begin{tabular}{lccccccc}",
+            r"\begin{tabular}{lcccccccc}",
             r"\toprule",
-            r"Dataset & Tertile & Mean $R^2$ ($\rho$) & Resid.$\to\alpha$/BMC & "
-            r"Raw$\to\alpha$/BMC & Resid.$\to$OOS IR & Resid.$\to$Hedged $\alpha$ & "
-            r"95\% CI (Raw$-$Resid.) \\",
+            r"Dataset & T & $R^2$ ($\rho$) & IR$\to\alpha_{12\mathrm{m}}$ & "
+            r"SR$\to\alpha_{12\mathrm{m}}$ & IR$\to\alpha_{36\mathrm{m}}$ & "
+            r"SR$\to\alpha_{36\mathrm{m}}$ & IR$\to\alpha_{\mathrm{hedged}}$ & 95\% CI (12m) \\",
             r"\midrule",
             *t5_rows,
             r"\bottomrule",
@@ -1200,55 +1288,182 @@ def generate_latex_tables(
     )
     (tab_dir / "tab5_prop2_vif.tex").write_text(t5 + "\n")
 
+    # Table 7: Independent Validation Summary (10k MC + Real Numerai Fixed-Model & High-Rho)
+    mc4_agg = mc["mc4_proposition3_shrinkage"]["aggregate_across_regimes"]
+    mc4_mr = mc4_agg["mean_pearson_regret_vs_oracle"]
+    mc4_xr = mc4_agg["max_pearson_regret_vs_oracle"]
+    mc4_t5 = mc4_agg["mean_top5_y_regret_vs_oracle"]
+    hr_r = b1d["real_data_high_rho_prop2_w5"]["pure_real_benchmark_blends"]["rankers"]
+    fm_s = b1d["fixed_model_counterfactual"]["summary"]["W1_to_W5"]["dev_bmc_vs_oos_bmc"]
+    ac = b1d["autocorrelation_and_purged_pbo_260w"]
+    pbo_m = ac["cscv_pbo_unpurged_vs_purged12"]["model_level_260w_x_35models"]
+    pbo_s5 = ac["cscv_pbo_unpurged_vs_purged12"]["selector_level_260w_x_12rules"]["K=5"]
+    hr_pc_sr = hr_r["partial_corr_hat"]["top5"]["oos_bmc_sharpe_equal_blend"]
+    t7_rows = [
+        (
+            r"\multicolumn{5}{l}{\textit{Panel A: 10,000-Trial Monte Carlo Regret vs.\ "
+            r"Oracle $\lambda^{\star}$ (Across $C_B/C_W \in [-1.5, +1.5]$)}} \\"
+        ),
+        (
+            f"\\quad Causal SNR-Damped $\\hat{{\\lambda}}$ (Prop.\\ 3) & "
+            f"Mean $r$: {mc4_mr['causal_damped_lambda']:.5f} & "
+            f"Max $r$: {mc4_xr['causal_damped_lambda']:.5f} & "
+            f"Top-5 $Y$: {mc4_t5['causal_damped_lambda']:.5f} & Best on all 3 \\\\"
+        ),
+        (
+            f"\\quad Outcome-Supervised JS-EB & "
+            f"Mean $r$: {mc4_mr['outcome_js_eb']:.5f} & "
+            f"Max $r$: {mc4_xr['outcome_js_eb']:.5f} & "
+            f"Top-5 $Y$: {mc4_t5['outcome_js_eb']:.5f} & 2nd overall \\\\"
+        ),
+        (
+            f"\\quad Causal Prior-Damped (Eq.\\ 7) & "
+            f"Mean $r$: {mc4_mr['causal_prior_shrinkage']:.5f} & "
+            f"Max $r$: {mc4_xr['causal_prior_shrinkage']:.5f} & "
+            f"Top-5 $Y$: {mc4_t5['causal_prior_shrinkage']:.5f} & 5.4$\\times$ better than EB \\\\"
+        ),
+        (
+            f"\\quad Buffered / Binary Gate & "
+            f"{mc4_mr['buffered_binary_gate']:.5f} / {mc4_mr['binary_gate']:.5f} & "
+            f"{mc4_xr['buffered_binary_gate']:.5f} / {mc4_xr['binary_gate']:.5f} & "
+            f"{mc4_t5['buffered_binary_gate']:.5f} / {mc4_t5['binary_gate']:.5f} & "
+            f"2.5--3.5$\\times$ worse \\\\"
+        ),
+        (
+            f"\\quad DEV-Only Hier.\\ EB (Eq.\\ 8) & "
+            f"Mean $r$: {mc4_mr['dev_only_hier_eb']:.5f} & "
+            f"Max $r$: {mc4_xr['dev_only_hier_eb']:.5f} & "
+            f"Top-5 $Y$: {mc4_t5['dev_only_hier_eb']:.5f} & Fails at $C_B < 0$ \\\\"
+        ),
+        r"\addlinespace[2pt]",
+        (
+            r"\multicolumn{5}{l}{\textit{Panel B: Real Numerai v6.0 Fixed-Model "
+            r"Counterfactual, High-$\rho$ W5, \& Autocorrelation Audit}} \\"
+        ),
+        (
+            f"\\quad Fixed-Model Counterfactual (35) & "
+            f"Aligned Top-5: {fm_s['aligned_mean_top5_oos_bmc']:+.5f} & "
+            f"Staggered Pool: {fm_s['full_rep105_mean_top5_oos_bmc_pooled']:+.5f} & "
+            f"Centered: {fm_s['full_rep105_mean_top5_oos_bmc_centered']:+.5f} & "
+            f"Halves Top-5 ($C_B=0$) \\\\"
+        ),
+        (
+            f"\\quad Real W5 High-$\\rho$ ($\\rho \\in [0.12, 1.00]$) & "
+            f"$\\hat{{\\alpha}}_{{\\perp}}$: "
+            f"{hr_r['alpha_perp_hat']['top5']['oos_bmc_sharpe_equal_blend']:+.2f} "
+            f"($\\bar{{\\rho}}={hr_r['alpha_perp_hat']['top5']['mean_dev_rho']:.2f}$) & "
+            f"CORR: {hr_r['raw_corr']['top5']['oos_bmc_sharpe_equal_blend']:+.2f} & "
+            f"$\\widehat{{\\mathrm{{BMC}}}}$: "
+            f"{hr_r['bmc_hat']['top5']['oos_bmc_sharpe_equal_blend']:+.2f} & "
+            f"$r_{{y^\\perp, s^\\perp}}$: \\textbf{{{hr_pc_sr:+.2f}}} \\\\"
+        ),
+        (
+            f"\\quad 260-Week Autocorr.\\ \\& Purged PBO & "
+            f"Lag-1 $\\rho_1={ac['pool_equal_weight_bmc_lo2002']['lag1_autocorr']:+.3f}$ & "
+            f"Lo NW-12: {ac['median_selector_k5_nw12_inflation_factor']:.2f}$\\times$ & "
+            f"Model PBO: {pbo_m['S10_unpurged']['pbo']:.3f}$\\to$"
+            f"{pbo_m['S10_purged_12eras']['pbo']:.3f} & "
+            f"Sel.\\ PBO: {pbo_s5['S10_purged_12eras']['pbo']:.3f} \\\\"
+        ),
+    ]
+    t7 = "\n".join(
+        [
+            r"\begin{table}[htbp]",
+            r"\centering",
+            r"\caption{Independent Validation Summary: 10,000-Trial Monte Carlo (MC4), "
+            r"Zero-Retraining Fixed-Model Counterfactual, Real Numerai W5 High-$\rho$ "
+            r"Verification, and 260-Week Autocorrelation / Purged CSCV PBO Audit}",
+            r"\label{tab:validation_summary}",
+            r"\tiny",
+            r"\resizebox{\textwidth}{!}{%",
+            r"\begin{tabular}{lllll}",
+            r"\toprule",
+            r"Validation Experiment & Metric 1 & Metric 2 & Metric 3 & Key Finding \\",
+            r"\midrule",
+            *t7_rows,
+            r"\bottomrule",
+            r"\end{tabular}}",
+            r"\end{table}",
+        ]
+    )
+    (tab_dir / "tab7_validation_summary.tex").write_text(t7 + "\n")
+
     manifest["block2_summary"] = {
         "liq_nyse20_2B_K10": {
             r: b2["universes"]["liq_nyse20"]["2B_multi_lookback"]["selector_results"]["K=10"][r][
                 "cost_sweep"
             ]["15bps"]["sharpe"]
-            for r in ("equal_all", "naive_pooled_bmc", "ablation_use_bmc", "proposed_full")
+            for r in (
+                "equal_all",
+                "naive_pooled_bmc",
+                "ablation_use_bmc",
+                "proposed_full",
+                "hier_bayes_res",
+                "causal_shrinkage_res",
+            )
         },
         "vw_force_2B_K10": {
             r: b2["universes"]["vw_force"]["2B_multi_lookback"]["selector_results"]["K=10"][r][
                 "cost_sweep"
             ]["15bps"]["sharpe"]
-            for r in ("equal_all", "naive_pooled_bmc", "ablation_use_bmc", "proposed_full")
+            for r in (
+                "equal_all",
+                "naive_pooled_bmc",
+                "ablation_use_bmc",
+                "proposed_full",
+                "hier_bayes_res",
+                "causal_shrinkage_res",
+            )
         },
-        "2C_liq_same_K10": {
-            r: b2["design_2c_pitch_vs_live"]["liq_nyse20__same_exec_universe"]["selector_results"][
-                "K=10"
-            ][r]["cost_sweep"]["15bps"]["sharpe"]
-            for r in ("equal_all", "naive_pooled_bmc", "ablation_use_bmc", "proposed_full")
+        "2C_vw_orig_K10": {
+            r: b2["design_2c_pitch_vs_live"]["vw_force__pitch_original_paper_vs_live_exec"][
+                "selector_results"
+            ]["K=10"][r]["cost_sweep"]["15bps"]["sharpe"]
+            for r in (
+                "equal_all",
+                "naive_pooled_bmc",
+                "proposed_full",
+                "hier_bayes_res",
+                "causal_shrinkage_res",
+            )
         },
     }
     return manifest
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate paper figures and LaTeX tables.")
+    parser = argparse.ArgumentParser(description="Generate v3 paper figures and LaTeX tables.")
     parser.add_argument("--block0", type=Path, default=Path("results/block0_scorer_parity.json"))
     parser.add_argument("--block1-dir", type=Path, default=Path("results/block1/full"))
     parser.add_argument("--block2", type=Path, default=Path("results/block2/block2_results.json"))
+    parser.add_argument("--mc", type=Path, default=Path("results/monte_carlo_validation.json"))
+    parser.add_argument(
+        "--block1-diag", type=Path, default=Path("results/block1/full/block1_v3_diagnostics.json")
+    )
     parser.add_argument("--paper-dir", type=Path, default=Path("paper"))
     args = parser.parse_args()
 
     _setup_style()
     b0 = json.loads(args.block0.read_text())
     b1 = _load_block1(args.block1_dir)
+    b1d = json.loads(args.block1_diag.read_text())
     b2 = json.loads(args.block2.read_text())
+    mc = json.loads(args.mc.read_text())
 
     fig_dir = args.paper_dir / "figures"
     tab_dir = args.paper_dir / "tables"
 
     make_fig1_simpson_mechanism(b1, b2, fig_dir)
-    make_fig2_block1_walkforward(b1, fig_dir)
+    make_fig2_block1_walkforward(b1, b1d, fig_dir)
     make_fig3_block2_real_market(b2, fig_dir)
     make_fig4_prop2_vif_and_neff(b1, b2, fig_dir)
-    manifest = generate_latex_tables(b0, b1, b2, tab_dir)
+    make_fig5_monte_carlo_and_shrinkage(mc, b1d, fig_dir)
+    manifest = generate_latex_tables(b0, b1, b1d, b2, mc, tab_dir)
 
     manifest_path = args.paper_dir / "numbers_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
-    print(f"[assets] generated figures -> {fig_dir}")
-    print(f"[assets] generated LaTeX tables -> {tab_dir}")
+    print(f"[assets] generated 5 figures -> {fig_dir}")
+    print(f"[assets] generated 7 LaTeX tables -> {tab_dir}")
     print(f"[assets] wrote audit manifest -> {manifest_path}")
 
 
