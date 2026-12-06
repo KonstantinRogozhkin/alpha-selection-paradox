@@ -56,6 +56,9 @@ from alpha_selection.statistics import (
 COST_BPS_GRID: tuple[float, ...] = (0.0, 5.0, 10.0, 15.0, 20.0, 50.0)
 # Annualized all-in underlying leg friction (stock-level turnover + market impact + short borrow)
 ANNUAL_FRICTION_DRAG_BPS: tuple[float, ...] = (0.0, 100.0, 200.0, 300.0, 400.0)
+# Realistic 10:1 Novy-Marx & Velikov (2016) unlevered annual-signal cost grid (monthly = 10x)
+NMV10_ANNUAL_BASE_BPS: tuple[float, ...] = (10.0, 20.0, 30.0)
+EQUAL_ALL_NETTING_MULT: float = 0.50
 TARGET_ANN_VOL: float = 0.10
 MIN_COHORT_SIZE_ADAPTIVE: int = 15
 SHRINKAGE_PRIOR_LAMBDA: float = 0.5
@@ -63,10 +66,14 @@ SHRINKAGE_PRIOR_STRENGTH: float = 300.0
 
 # Post-audit exploratory extensions kept strictly separate from frozen ALL_SELECTION_RULES
 EXPLORATORY_EXTENSION_RULES: tuple[str, ...] = (
+    "naive_pooled_res_cluster",
+    "centered_res_cluster",
     "causal_adaptive_raw",
     "causal_adaptive_res",
     "causal_shrinkage_raw",
     "causal_shrinkage_res",
+    "causal_shrinkage_cs_snr_res",
+    "causal_cohort_zols_res",
     "causal_gate_buffered_res",
     "hier_bayes_raw",
     "hier_bayes_res",
@@ -77,6 +84,8 @@ EXPORTED_MONTHLY_RULES: tuple[str, ...] = (
     "equal_all",
     "naive_pooled_bmc",
     "naive_pooled_corr",
+    "naive_pooled_res_cluster",
+    "centered_res_cluster",
     "cohort_zscore_corr",
     "ablation_use_bmc",
     "proposed_full",
@@ -84,6 +93,8 @@ EXPORTED_MONTHLY_RULES: tuple[str, ...] = (
     "causal_adaptive_res",
     "causal_shrinkage_raw",
     "causal_shrinkage_res",
+    "causal_shrinkage_cs_snr_res",
+    "causal_cohort_zols_res",
     "causal_gate_buffered_res",
     "hier_bayes_raw",
     "hier_bayes_res",
@@ -355,6 +366,184 @@ def _select_hier_bayes(
         raw_arr, coh_arr, obs_counts=obs_arr, period_scale=12.0
     )
     scores = {c.candidate_id: float(v) for c, v in zip(pool, eb_scores, strict=True)}
+    return _select_from_scores(
+        pool, scores, corr_lookup=corr_lookup, k=k, rho_max=rho_max, bench_corr_cap=bench_corr_cap
+    )
+
+
+def _eval_causal_cs_snr_lambda(
+    hist_years: list[int],
+    hist_scores: list[float],
+    hist_outcomes: list[float],
+    hist_cohorts: list[str],
+    *,
+    min_years: int = 3,
+    min_obs: int = 60,
+    warmup_lambda: float = SHRINKAGE_PRIOR_LAMBDA,
+) -> float:
+    """Strictly causal calendar-year-demeaned Tikhonov SNR-damped lambda_t (Eq. 10).
+
+    Demeans both DEV scores and realized OOS outcomes cross-sectionally within each
+    lagged calendar year ``tau < t`` to remove temporal macro-regime confounding
+    (the "second Simpson's paradox"), then applies zero-centered Tikhonov SNR damping
+    using the empirical year-level standard error of ``C_B,tau``.
+    """
+    if len(hist_outcomes) < min_obs or len(set(hist_cohorts)) < 2:
+        return float(warmup_lambda)
+
+    yr_arr = np.asarray(hist_years, dtype=np.int64)
+    s_arr = np.asarray(hist_scores, dtype=np.float64)
+    y_arr = np.asarray(hist_outcomes, dtype=np.float64)
+    g_arr = np.asarray(hist_cohorts)
+
+    uniq_yrs = np.sort(np.unique(yr_arr))
+    s_dm_parts: list[np.ndarray] = []
+    y_dm_parts: list[np.ndarray] = []
+    g_dm_parts: list[np.ndarray] = []
+    cb_by_yr: list[float] = []
+
+    for uy in uniq_yrs:
+        m = (yr_arr == uy) & np.isfinite(s_arr) & np.isfinite(y_arr)
+        if int(m.sum()) < 6:
+            continue
+        sy = s_arr[m]
+        yy = y_arr[m]
+        gy = g_arr[m]
+        if len(np.unique(gy)) < 2:
+            continue
+        sy_dm = sy - float(np.mean(sy))
+        yy_dm = yy - float(np.mean(yy))
+        s_dm_parts.append(sy_dm)
+        y_dm_parts.append(yy_dm)
+        g_dm_parts.append(gy)
+        dec_y = simpson_covariance_decomposition(sy_dm, yy_dm, gy)
+        cb_y = float(dec_y["between_cov"])  # type: ignore[arg-type]
+        if math.isfinite(cb_y):
+            cb_by_yr.append(cb_y)
+
+    if len(cb_by_yr) < min_years or not s_dm_parts:
+        return float(warmup_lambda)
+
+    s_all = np.concatenate(s_dm_parts)
+    y_all = np.concatenate(y_dm_parts)
+    g_all = np.concatenate(g_dm_parts)
+    dec = simpson_covariance_decomposition(s_all, y_all, g_all)
+    cw = float(dec["within_cov"])  # type: ignore[arg-type]
+    cb = float(dec["between_cov"])  # type: ignore[arg-type]
+    vs_w = float(dec["within_score_var"])  # type: ignore[arg-type]
+    vs_b = float(dec["between_score_var"])  # type: ignore[arg-type]
+
+    if not (math.isfinite(cw) and math.isfinite(cb)) or cw <= 0.0:
+        return 0.0 if (math.isfinite(cb) and cb <= 0.0) else float(warmup_lambda)
+    if cb <= 0.0:
+        return 0.0
+    if vs_b <= 1e-18:
+        return float(warmup_lambda)
+
+    lam_raw = float(np.clip((cb * vs_w) / (cw * vs_b), 0.0, 1.0))
+    se_cb = float(np.std(np.asarray(cb_by_yr, dtype=np.float64), ddof=1)) / math.sqrt(
+        float(len(cb_by_yr))
+    )
+    snr_weight = (cb * cb) / (cb * cb + se_cb * se_cb) if (cb * cb + se_cb * se_cb) > 1e-24 else 0.0
+    return float(np.clip(snr_weight * lam_raw, 0.0, 1.0))
+
+
+def _fit_causal_cohort_zols(
+    hist_years: list[int],
+    hist_scores: list[float],
+    hist_outcomes: list[float],
+    hist_cohorts: list[str],
+    *,
+    min_years: int = 3,
+) -> tuple[dict[str, float], float]:
+    """Fit strictly causal outcome-supervised cohort intercepts + within-cohort z-score slope.
+
+    Estimates ``Y_hat_{i,t} = alpha_hat_{c(i),<t} + beta_hat_{W,<t} * z_{i,c(i),t}`` on
+    calendar-year-demeaned lagged outcomes ``Y_tilde_{i,tau}`` and within-cohort z-scored
+    DEV scores ``z_{i,c,tau}``, applying Tikhonov / James-Stein shrinkage to each cohort
+    intercept using its year-level empirical standard error. Remains strictly long-only
+    while allowing smooth cross-cohort reallocation away from decaying cohorts and restoring
+    within-cohort scale comparability (addressing Proposition 1 heteroskedasticity).
+    """
+    if len(hist_outcomes) < 30 or len(set(hist_cohorts)) < 2:
+        return {}, 1.0
+
+    yr_arr = np.asarray(hist_years, dtype=np.int64)
+    s_arr = np.asarray(hist_scores, dtype=np.float64)
+    y_arr = np.asarray(hist_outcomes, dtype=np.float64)
+    g_arr = np.asarray(hist_cohorts)
+
+    coh_yr_means: dict[str, list[float]] = {}
+    z_parts: list[np.ndarray] = []
+    y_within_parts: list[np.ndarray] = []
+
+    for uy in np.sort(np.unique(yr_arr)):
+        m = (yr_arr == uy) & np.isfinite(s_arr) & np.isfinite(y_arr)
+        if int(m.sum()) < 6:
+            continue
+        sy = s_arr[m]
+        yy = y_arr[m]
+        gy = g_arr[m]
+        if len(np.unique(gy)) < 2:
+            continue
+        yy_dm = yy - float(np.mean(yy))
+        for cn in np.unique(gy):
+            mc = gy == cn
+            n_c = int(mc.sum())
+            if n_c < 3:
+                continue
+            y_c = yy_dm[mc]
+            s_c = sy[mc]
+            mu_yc = float(np.mean(y_c))
+            coh_yr_means.setdefault(str(cn), []).append(mu_yc)
+            sd_sc = float(np.std(s_c))
+            if sd_sc > 1e-12:
+                z_parts.append((s_c - float(np.mean(s_c))) / sd_sc)
+                y_within_parts.append(y_c - mu_yc)
+
+    alphas: dict[str, float] = {}
+    for cn, vals in coh_yr_means.items():
+        if len(vals) < min_years:
+            alphas[cn] = 0.0
+            continue
+        arr_v = np.asarray(vals, dtype=np.float64)
+        mu_a = float(np.mean(arr_v))
+        se_a = float(np.std(arr_v, ddof=1)) / math.sqrt(float(len(arr_v)))
+        denom = mu_a * mu_a + se_a * se_a
+        w_js = (mu_a * mu_a) / denom if denom > 1e-24 else 0.0
+        alphas[cn] = float(w_js * mu_a)
+
+    if z_parts:
+        z_all = np.concatenate(z_parts)
+        yw_all = np.concatenate(y_within_parts)
+        var_z = float(np.var(z_all))
+        cov_zy = float(np.mean(z_all * yw_all))
+        beta_w = max(cov_zy / var_z, 1e-4) if var_z > 1e-12 else 1.0
+    else:
+        beta_w = 1.0
+    return alphas, float(beta_w)
+
+
+def _select_causal_cohort_zols(
+    candidates: list[CandidateSummary],
+    *,
+    corr_lookup: dict[tuple[str, str], float],
+    k: int,
+    cohort_alphas: dict[str, float],
+    beta_w: float,
+    use_residual: bool = True,
+    rho_max: float = 0.65,
+    bench_corr_cap: float = 0.85,
+) -> tuple[tuple[str, ...], tuple[float, ...]]:
+    """Select Top-K using outcome-supervised shrunk cohort intercepts + within-cohort z-scores."""
+    pool = [c for c in candidates if not c.is_control] or list(candidates)
+    attr = "dev_bmc" if use_residual else "dev_corr"
+    zmap = _within_cohort_zscore(candidates, attr)
+    scores = {
+        c.candidate_id: float(cohort_alphas.get(c.cohort, 0.0))
+        + float(beta_w) * float(zmap[c.candidate_id])
+        for c in pool
+    }
     return _select_from_scores(
         pool, scores, corr_lookup=corr_lookup, k=k, rho_max=rho_max, bench_corr_cap=bench_corr_cap
     )
@@ -716,6 +905,8 @@ def _init_simulation_state(
         "port_turnovers_const_w": {k: {r: [] for r in ALL_EVAL_RULES} for k in k_values},
         "port_net15_hist": {k: {r: [] for r in ALL_EVAL_RULES} for k in k_values},
         "port_causal_vt_returns": {k: {r: [] for r in ALL_EVAL_RULES} for k in k_values},
+        "port_causal_scales": {k: {r: [] for r in ALL_EVAL_RULES} for k in k_values},
+        "port_monthly_shares": {k: {r: [] for r in ALL_EVAL_RULES} for k in k_values},
         "port_drag_mults": {k: {r: [] for r in ALL_EVAL_RULES} for k in k_values},
         "prev_weights": {k: {r: {} for r in ALL_EVAL_RULES} for k in k_values},
         "neff_history": {k: {r: [] for r in ALL_EVAL_RULES} for k in k_values},
@@ -732,6 +923,7 @@ def _init_simulation_state(
         "causal_lambda_history": {
             "causal_shrinkage_raw": [],
             "causal_shrinkage_res": [],
+            "causal_shrinkage_cs_snr_res": [],
         },
         "cohort_weight_history": (
             {
@@ -763,6 +955,9 @@ def _execute_year_selections(
     use_norm_buf: bool,
     lam_raw: float,
     lam_res: float,
+    lam_cs_snr_res: float,
+    zols_alphas: dict[str, float],
+    zols_beta_w: float,
     state: dict[str, Any],
     record_audit: bool = False,
 ) -> None:
@@ -785,6 +980,26 @@ def _execute_year_selections(
                     bench_corr_cap=0.85,
                 )
                 sel_ids_t, sel_wts_t = sel.selected_ids, sel.weights
+            elif rule == "naive_pooled_res_cluster":
+                sel_ids_t, sel_wts_t = _select_causal_shrinkage(
+                    summaries,
+                    corr_lookup=corr_lookup,
+                    k=k,
+                    lam=1.0,
+                    use_residual=True,
+                    rho_max=0.65,
+                    bench_corr_cap=0.85,
+                )
+            elif rule == "centered_res_cluster":
+                sel_ids_t, sel_wts_t = _select_causal_shrinkage(
+                    summaries,
+                    corr_lookup=corr_lookup,
+                    k=k,
+                    lam=0.0,
+                    use_residual=True,
+                    rho_max=0.65,
+                    bench_corr_cap=0.85,
+                )
             elif rule in ("causal_adaptive_raw", "causal_adaptive_res"):
                 is_res = rule == "causal_adaptive_res"
                 sel_ids_t, sel_wts_t = _select_causal_adaptive(
@@ -814,6 +1029,27 @@ def _execute_year_selections(
                     k=k,
                     lam=lam_res if is_res else lam_raw,
                     use_residual=is_res,
+                    rho_max=0.65,
+                    bench_corr_cap=0.85,
+                )
+            elif rule == "causal_shrinkage_cs_snr_res":
+                sel_ids_t, sel_wts_t = _select_causal_shrinkage(
+                    summaries,
+                    corr_lookup=corr_lookup,
+                    k=k,
+                    lam=lam_cs_snr_res,
+                    use_residual=True,
+                    rho_max=0.65,
+                    bench_corr_cap=0.85,
+                )
+            elif rule == "causal_cohort_zols_res":
+                sel_ids_t, sel_wts_t = _select_causal_cohort_zols(
+                    summaries,
+                    corr_lookup=corr_lookup,
+                    k=k,
+                    cohort_alphas=zols_alphas,
+                    beta_w=zols_beta_w,
+                    use_residual=True,
                     rho_max=0.65,
                     bench_corr_cap=0.85,
                 )
@@ -875,8 +1111,10 @@ def _execute_year_selections(
                 )
                 state["monthly_rebal_history"][k][rule].append(float(m_share))
                 drag_mult_yr = 0.5 + 1.0 * float(m_share)
+                m_share_yr = float(m_share)
             else:
                 drag_mult_yr = 1.0
+                m_share_yr = 0.5
 
             # Strictly causal ex-ante 36-month pre-rebalance volatility targeting scale
             sel_factors = list(new_w.keys())
@@ -910,6 +1148,8 @@ def _execute_year_selections(
                 state["port_turnovers_const_w"][k][rule].append(float(monthly_const_to[m_idx]))
                 state["port_net15_hist"][k][rule].append(r_net15_m)
                 state["port_causal_vt_returns"][k][rule].append(float(scale_yr * r_net15_m))
+                state["port_causal_scales"][k][rule].append(float(scale_yr))
+                state["port_monthly_shares"][k][rule].append(float(m_share_yr))
                 state["port_drag_mults"][k][rule].append(float(drag_mult_yr))
 
     if record_audit:
@@ -1165,12 +1405,18 @@ def run_block2_backtest(
         if cohorts_sufficient:
             lam_raw = _eval_causal_shrinkage_lambda(hist_raw_s, hist_y, hist_g)
             lam_res = _eval_causal_shrinkage_lambda(hist_res_s, hist_y, hist_g)
+            lam_cs_snr_res = _eval_causal_cs_snr_lambda(hist_years, hist_res_s, hist_y, hist_g)
+            zols_alphas, zols_beta_w = _fit_causal_cohort_zols(
+                hist_years, hist_res_s, hist_y, hist_g
+            )
             use_norm_buf = _eval_causal_buffered_gate(
                 hist_years, hist_res_s, hist_y, hist_g, min_obs=150, n_boot=200, seed=seed + yr
             )
         else:
             lam_raw = 1.0
             lam_res = 1.0
+            lam_cs_snr_res = 1.0
+            zols_alphas, zols_beta_w = {}, 1.0
             use_norm_buf = False
 
         state["causal_norm_active"]["causal_adaptive_raw"].append(int(use_norm_raw))
@@ -1178,6 +1424,7 @@ def run_block2_backtest(
         state["causal_norm_active"]["causal_gate_buffered_res"].append(int(use_norm_buf))
         state["causal_lambda_history"]["causal_shrinkage_raw"].append(float(lam_raw))
         state["causal_lambda_history"]["causal_shrinkage_res"].append(float(lam_res))
+        state["causal_lambda_history"]["causal_shrinkage_cs_snr_res"].append(float(lam_cs_snr_res))
 
         corr_lookup = _build_corr_lookup(dev_ret_for_corr)
         _execute_year_selections(
@@ -1196,6 +1443,9 @@ def run_block2_backtest(
             use_norm_buf=use_norm_buf,
             lam_raw=lam_raw,
             lam_res=lam_res,
+            lam_cs_snr_res=lam_cs_snr_res,
+            zols_alphas=zols_alphas,
+            zols_beta_w=zols_beta_w,
             state=state,
             record_audit=return_selection_audit,
         )
@@ -1419,15 +1669,19 @@ def _finalize_block2_results(
 
     # Build full selector-grid monthly Net@15bps matrix (T, N_k * N_rules) for selector PBO & DSR
     all_selector_cols: list[np.ndarray] = []
+    active_selector_cols: list[np.ndarray] = []
     all_selector_srs: list[float] = []
     for k in k_values:
         for rule in ALL_EVAL_RULES:
             r_n15 = np.asarray(state["port_net15_hist"][k][rule], dtype=np.float64)
             all_selector_cols.append(r_n15)
+            if rule != "equal_all":
+                active_selector_cols.append(r_n15)
             sr_v = _sharpe_ann(r_n15)
             if math.isfinite(sr_v):
                 all_selector_srs.append(sr_v)
     all_selector_mat = np.column_stack(all_selector_cols)
+    active_selector_mat = np.column_stack(active_selector_cols)
     n_selector_trials = int(all_selector_mat.shape[1])
     selector_sr_std = (
         max(float(np.std(np.asarray(all_selector_srs, dtype=np.float64), ddof=1)), null_sr_std_ann)
@@ -1443,6 +1697,7 @@ def _finalize_block2_results(
         n_eff_selector_trials = 1.0
 
     selector_cscv_pbo: dict[str, Any] | None = None
+    selector_cscv_pbo_active_only: dict[str, Any] | None = None
     if all_selector_mat.shape[0] >= 48 and all_selector_mat.shape[1] >= 2:
         unpurged_sel_pbo = cscv_pbo(
             all_selector_mat, n_splits=12, purge_gap=0, max_combinations=924, seed=seed
@@ -1458,6 +1713,19 @@ def _finalize_block2_results(
             "unpurged": unpurged_sel_pbo,
             "purged_1m": purged_sel_pbo,
         }
+        if active_selector_mat.shape[1] >= 2:
+            unpurged_act_pbo = cscv_pbo(
+                active_selector_mat, n_splits=12, purge_gap=0, max_combinations=924, seed=seed
+            )
+            purged_act_pbo = purged_cscv_pbo(
+                active_selector_mat, n_splits=12, purge_gap=1, max_combinations=924, seed=seed
+            )
+            selector_cscv_pbo_active_only = {
+                **unpurged_act_pbo,
+                "n_active_selector_strategies": int(active_selector_mat.shape[1]),
+                "unpurged": unpurged_act_pbo,
+                "purged_1m": purged_act_pbo,
+            }
 
     prop3_oracle_alpha = optimal_cohort_shrinkage_lambda(
         panel_df["dev_ff6_ir"].to_numpy(),
@@ -1489,12 +1757,16 @@ def _finalize_block2_results(
         series_map_cvt_net200: dict[str, np.ndarray] = {}
         series_map_cvt_net100: dict[str, np.ndarray] = {}
         series_map_td_net200: dict[str, np.ndarray] = {}
+        series_map_nmv10_200: dict[str, np.ndarray] = {}
+        series_map_nmv10_300: dict[str, np.ndarray] = {}
 
         for rule in ALL_EVAL_RULES:
             r_arr = np.asarray(port_returns[k][rule], dtype=np.float64)
             to_arr = np.asarray(port_turnovers[k][rule], dtype=np.float64)
             r_net15 = np.asarray(state["port_net15_hist"][k][rule], dtype=np.float64)
             r_cvt_base = np.asarray(port_causal_vt_returns[k][rule], dtype=np.float64)
+            scales_arr = np.asarray(state["port_causal_scales"][k][rule], dtype=np.float64)
+            mshare_arr = np.asarray(state["port_monthly_shares"][k][rule], dtype=np.float64)
             drag_mult_arr = np.asarray(port_drag_mults[k][rule], dtype=np.float64)
             series_map[rule] = r_arr
             series_map_net15[rule] = r_net15
@@ -1550,7 +1822,8 @@ def _finalize_block2_results(
             # Strictly causal annual pre-rebalance 36m vol-targeted stress (0-400 bps/yr)
             causal_vt_stress: dict[str, Any] = {}
             turnover_diff_stress: dict[str, Any] = {}
-            n_trials_strict_all19 = int(fac.shape[1]) * len(ALL_EVAL_RULES) * len(k_values)
+            nmv10_netting_stress: dict[str, Any] = {}
+            n_trials_strict_all = int(fac.shape[1]) * len(ALL_EVAL_RULES) * len(k_values)
             mean_drag_mult = float(np.mean(drag_mult_arr)) if drag_mult_arr.size > 0 else 1.0
             for drag_bps in ANNUAL_FRICTION_DRAG_BPS:
                 r_cvt = r_cvt_base - (drag_bps / 10_000.0) / 12.0
@@ -1561,9 +1834,9 @@ def _finalize_block2_results(
                     periods_per_year=12,
                     trial_sr_std=empirical_trial_sr_std,
                 )
-                dsr_cvt_strict_all19 = deflated_sharpe_ratio(
+                dsr_cvt_strict_all = deflated_sharpe_ratio(
                     r_cvt,
-                    n_trials=n_trials_strict_all19,
+                    n_trials=n_trials_strict_all,
                     periods_per_year=12,
                     trial_sr_std=empirical_trial_sr_std,
                 )
@@ -1579,14 +1852,17 @@ def _finalize_block2_results(
                     periods_per_year=12,
                     trial_sr_std=selector_sr_std,
                 )
+                dsr_cvt_n1 = deflated_sharpe_ratio(r_cvt, n_trials=1, periods_per_year=12)
                 causal_vt_stress[f"{int(drag_bps)}bps_yr"] = {
                     **pm_cvt,
                     "annual_drag_bps": float(drag_bps),
                     "target_ann_vol": TARGET_ANN_VOL,
                     "dsr_strict": dsr_cvt_strict,
-                    "dsr_strict_all19": dsr_cvt_strict_all19,
+                    "dsr_strict_all": dsr_cvt_strict_all,
+                    "dsr_strict_all19": dsr_cvt_strict_all,
                     "dsr_effective_trials": dsr_cvt_eff,
                     "dsr_selector_grid": dsr_cvt_sg,
+                    "dsr_n1": dsr_cvt_n1,
                 }
 
                 # Turnover-differentiated drag: scales drag by (0.5 + 1.0 * monthly_share)
@@ -1598,9 +1874,9 @@ def _finalize_block2_results(
                     periods_per_year=12,
                     trial_sr_std=empirical_trial_sr_std,
                 )
-                dsr_td_strict_all19 = deflated_sharpe_ratio(
+                dsr_td_strict_all = deflated_sharpe_ratio(
                     r_td,
-                    n_trials=n_trials_strict_all19,
+                    n_trials=n_trials_strict_all,
                     periods_per_year=12,
                     trial_sr_std=empirical_trial_sr_std,
                 )
@@ -1616,6 +1892,7 @@ def _finalize_block2_results(
                     periods_per_year=12,
                     trial_sr_std=selector_sr_std,
                 )
+                dsr_td_n1 = deflated_sharpe_ratio(r_td, n_trials=1, periods_per_year=12)
                 turnover_diff_stress[f"{int(drag_bps)}bps_yr"] = {
                     **pm_td,
                     "base_annual_drag_bps": float(drag_bps),
@@ -1623,10 +1900,66 @@ def _finalize_block2_results(
                     "effective_annual_drag_bps": float(drag_bps * mean_drag_mult),
                     "target_ann_vol": TARGET_ANN_VOL,
                     "dsr_strict": dsr_td_strict,
-                    "dsr_strict_all19": dsr_td_strict_all19,
+                    "dsr_strict_all": dsr_td_strict_all,
+                    "dsr_strict_all19": dsr_td_strict_all,
                     "dsr_effective_trials": dsr_td_eff,
                     "dsr_selector_grid": dsr_td_sg,
+                    "dsr_n1": dsr_td_n1,
                 }
+
+            # Realistic 10:1 Novy-Marx & Velikov (2016) + causal leverage + 1/N netting stress
+            netting_mult = EQUAL_ALL_NETTING_MULT if rule == "equal_all" else 1.0
+            for ann_bps in NMV10_ANNUAL_BASE_BPS:
+                mo_bps = 10.0 * ann_bps
+                ann_drag_series = (
+                    scales_arr
+                    * netting_mult
+                    * (ann_bps * (1.0 - mshare_arr) + mo_bps * mshare_arr)
+                )
+                r_nmv = r_cvt_base - (ann_drag_series / 10_000.0) / 12.0
+                pm_nmv = portfolio_metrics(r_nmv, turnover=None, cost_bps=0.0, periods_per_year=12)
+                dsr_nmv_strict = deflated_sharpe_ratio(
+                    r_nmv,
+                    n_trials=n_trials_strict,
+                    periods_per_year=12,
+                    trial_sr_std=empirical_trial_sr_std,
+                )
+                dsr_nmv_strict_all = deflated_sharpe_ratio(
+                    r_nmv,
+                    n_trials=n_trials_strict_all,
+                    periods_per_year=12,
+                    trial_sr_std=empirical_trial_sr_std,
+                )
+                dsr_nmv_eff = deflated_sharpe_ratio(
+                    r_nmv,
+                    n_trials=n_eff_factor_trials,
+                    periods_per_year=12,
+                    trial_sr_std=empirical_trial_sr_std,
+                )
+                dsr_nmv_sg = deflated_sharpe_ratio(
+                    r_nmv,
+                    n_trials=n_selector_trials,
+                    periods_per_year=12,
+                    trial_sr_std=selector_sr_std,
+                )
+                dsr_nmv_n1 = deflated_sharpe_ratio(r_nmv, n_trials=1, periods_per_year=12)
+                nmv10_netting_stress[f"{int(mo_bps)}bps_mo"] = {
+                    **pm_nmv,
+                    "annual_signal_unlevered_bps": float(ann_bps),
+                    "monthly_signal_unlevered_bps": float(mo_bps),
+                    "netting_multiplier": float(netting_mult),
+                    "mean_effective_annual_drag_bps": float(np.mean(ann_drag_series)),
+                    "target_ann_vol": TARGET_ANN_VOL,
+                    "dsr_strict": dsr_nmv_strict,
+                    "dsr_strict_all": dsr_nmv_strict_all,
+                    "dsr_effective_trials": dsr_nmv_eff,
+                    "dsr_selector_grid": dsr_nmv_sg,
+                    "dsr_n1": dsr_nmv_n1,
+                }
+                if int(mo_bps) == 200:
+                    series_map_nmv10_200[rule] = r_nmv
+                elif int(mo_bps) == 300:
+                    series_map_nmv10_300[rule] = r_nmv
             series_map_cvt_net200[rule] = r_cvt_base - (200.0 / 10_000.0) / 12.0
             series_map_cvt_net100[rule] = r_cvt_base - (100.0 / 10_000.0) / 12.0
             series_map_td_net200[rule] = r_cvt_base - ((200.0 * drag_mult_arr) / 10_000.0) / 12.0
@@ -1696,6 +2029,7 @@ def _finalize_block2_results(
                 "causal_vol_matched_stress": causal_vt_stress,
                 "turnover_differentiated_stress": turnover_diff_stress,
                 "turnover_weighted_stress": turnover_diff_stress,
+                "nmv10_netting_stress": nmv10_netting_stress,
                 "mean_causal_leverage": mean_causal_lev,
                 "mean_drag_multiplier": mean_drag_mult,
                 "mean_turnover_drag_multiplier": mean_drag_mult,
@@ -1767,6 +2101,9 @@ def _finalize_block2_results(
             k_out[rule] = entry
 
         k_mat = np.column_stack([series_map_net15[r] for r in ALL_EVAL_RULES])
+        k_mat_active = np.column_stack(
+            [series_map_net15[r] for r in ALL_EVAL_RULES if r != "equal_all"]
+        )
         k_mat_frozen = np.column_stack([series_map_net15[r] for r in ALL_SELECTION_RULES])
         k_pbo = (
             {
@@ -1778,6 +2115,18 @@ def _finalize_block2_results(
                 ),
             }
             if k_mat.shape[0] >= 48
+            else None
+        )
+        k_pbo_active = (
+            {
+                "unpurged": cscv_pbo(
+                    k_mat_active, n_splits=12, purge_gap=0, max_combinations=924, seed=seed
+                ),
+                "purged_1m": purged_cscv_pbo(
+                    k_mat_active, n_splits=12, purge_gap=1, max_combinations=924, seed=seed
+                ),
+            }
+            if k_mat_active.shape[0] >= 48
             else None
         )
         k_pbo_frozen = (
@@ -1795,6 +2144,7 @@ def _finalize_block2_results(
 
         k_out["_tests"] = {
             "selector_cscv_pbo": k_pbo,
+            "selector_cscv_pbo_active_only": k_pbo_active,
             "selector_cscv_pbo_frozen12": k_pbo_frozen,
             "ledoit_wolf_proposed_vs_naive_pooled_bmc": ledoit_wolf_sharpe_test(
                 series_map["proposed_full"],
@@ -1911,6 +2261,115 @@ def _finalize_block2_results(
                     series_map_td_net200["equal_all"],
                     periods_per_year=12,
                 )
+            ),
+            # Unbundled factorial Ledoit-Wolf tests (isolating H5 clustering vs Prop. 3 vs EB)
+            "ledoit_wolf_naive_res_cluster_vs_naive_pooled_bmc": ledoit_wolf_sharpe_test(
+                series_map_net15["naive_pooled_res_cluster"],
+                series_map_net15["naive_pooled_bmc"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_causal_shrinkage_res_vs_naive_res_cluster": ledoit_wolf_sharpe_test(
+                series_map_net15["causal_shrinkage_res"],
+                series_map_net15["naive_pooled_res_cluster"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_causal_shrinkage_cs_snr_res_vs_naive_res_cluster": (
+                ledoit_wolf_sharpe_test(
+                    series_map_net15["causal_shrinkage_cs_snr_res"],
+                    series_map_net15["naive_pooled_res_cluster"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_causal_shrinkage_cs_snr_res_vs_centered_res_cluster": (
+                ledoit_wolf_sharpe_test(
+                    series_map_net15["causal_shrinkage_cs_snr_res"],
+                    series_map_net15["centered_res_cluster"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_causal_cohort_zols_res_vs_naive_res_cluster": ledoit_wolf_sharpe_test(
+                series_map_net15["causal_cohort_zols_res"],
+                series_map_net15["naive_pooled_res_cluster"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_hier_bayes_res_vs_naive_res_cluster": ledoit_wolf_sharpe_test(
+                series_map_net15["hier_bayes_res"],
+                series_map_net15["naive_pooled_res_cluster"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_causal_shrinkage_cs_snr_res_vs_hier_bayes_res": (
+                ledoit_wolf_sharpe_test(
+                    series_map_net15["causal_shrinkage_cs_snr_res"],
+                    series_map_net15["hier_bayes_res"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_causal_cohort_zols_res_vs_hier_bayes_res": ledoit_wolf_sharpe_test(
+                series_map_net15["causal_cohort_zols_res"],
+                series_map_net15["hier_bayes_res"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_hier_bayes_res_vs_equal_all_causal_vt_net200": ledoit_wolf_sharpe_test(
+                series_map_cvt_net200["hier_bayes_res"],
+                series_map_cvt_net200["equal_all"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_hier_bayes_res_vs_equal_all_turnover_diff_net200": (
+                ledoit_wolf_sharpe_test(
+                    series_map_td_net200["hier_bayes_res"],
+                    series_map_td_net200["equal_all"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_naive_res_cluster_vs_equal_all_turnover_diff_net200": (
+                ledoit_wolf_sharpe_test(
+                    series_map_td_net200["naive_pooled_res_cluster"],
+                    series_map_td_net200["equal_all"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_causal_shrinkage_cs_snr_res_vs_equal_all_turnover_diff_net200": (
+                ledoit_wolf_sharpe_test(
+                    series_map_td_net200["causal_shrinkage_cs_snr_res"],
+                    series_map_td_net200["equal_all"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_causal_cohort_zols_res_vs_equal_all_turnover_diff_net200": (
+                ledoit_wolf_sharpe_test(
+                    series_map_td_net200["causal_cohort_zols_res"],
+                    series_map_td_net200["equal_all"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_hier_bayes_res_vs_equal_all_nmv10_200": ledoit_wolf_sharpe_test(
+                series_map_nmv10_200["hier_bayes_res"],
+                series_map_nmv10_200["equal_all"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_causal_shrinkage_res_vs_equal_all_nmv10_200": ledoit_wolf_sharpe_test(
+                series_map_nmv10_200["causal_shrinkage_res"],
+                series_map_nmv10_200["equal_all"],
+                periods_per_year=12,
+            ),
+            "ledoit_wolf_causal_shrinkage_cs_snr_res_vs_equal_all_nmv10_200": (
+                ledoit_wolf_sharpe_test(
+                    series_map_nmv10_200["causal_shrinkage_cs_snr_res"],
+                    series_map_nmv10_200["equal_all"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_causal_cohort_zols_res_vs_equal_all_nmv10_200": (
+                ledoit_wolf_sharpe_test(
+                    series_map_nmv10_200["causal_cohort_zols_res"],
+                    series_map_nmv10_200["equal_all"],
+                    periods_per_year=12,
+                )
+            ),
+            "ledoit_wolf_naive_res_cluster_vs_equal_all_nmv10_200": ledoit_wolf_sharpe_test(
+                series_map_nmv10_200["naive_pooled_res_cluster"],
+                series_map_nmv10_200["equal_all"],
+                periods_per_year=12,
             ),
             "ledoit_wolf_causal_res_vs_equal_all": ledoit_wolf_sharpe_test(
                 series_map["causal_adaptive_res"],
@@ -2112,6 +2571,7 @@ def _finalize_block2_results(
         "proposition2_ff6_r2_tertiles": prop2_tertiles,
         "cscv_pbo": pbo_res,
         "selector_cscv_pbo": selector_cscv_pbo,
+        "selector_cscv_pbo_active_only": selector_cscv_pbo_active_only,
         "selector_results": selector_summaries,
         "monthly_returns": {
             f"K={k}": {
@@ -2349,6 +2809,8 @@ def run_block2_pitch_vs_live(
             use_norm_buf = False
             lam_raw = 1.0
             lam_res = 1.0
+            lam_cs_snr_res = 1.0
+            zols_alphas, zols_beta_w = {}, 1.0
         else:
             use_norm_raw = _eval_causal_lagged_gate(
                 hist_raw_s, hist_y, hist_g, min_obs=150, default_during_warmup=True
@@ -2362,12 +2824,17 @@ def run_block2_pitch_vs_live(
             # Uniform Proposition 3 shrinkage across ALL designs (2A/2B/2C, neutral prior 0.5)
             lam_raw = _eval_causal_shrinkage_lambda(hist_raw_s, hist_y, hist_g)
             lam_res = _eval_causal_shrinkage_lambda(hist_res_s, hist_y, hist_g)
+            lam_cs_snr_res = _eval_causal_cs_snr_lambda(hist_years, hist_res_s, hist_y, hist_g)
+            zols_alphas, zols_beta_w = _fit_causal_cohort_zols(
+                hist_years, hist_res_s, hist_y, hist_g
+            )
 
         state["causal_norm_active"]["causal_adaptive_raw"].append(int(use_norm_raw))
         state["causal_norm_active"]["causal_adaptive_res"].append(int(use_norm_res))
         state["causal_norm_active"]["causal_gate_buffered_res"].append(int(use_norm_buf))
         state["causal_lambda_history"]["causal_shrinkage_raw"].append(float(lam_raw))
         state["causal_lambda_history"]["causal_shrinkage_res"].append(float(lam_res))
+        state["causal_lambda_history"]["causal_shrinkage_cs_snr_res"].append(float(lam_cs_snr_res))
 
         for coh_name, vals in coh_stats.items():
             if vals:
@@ -2406,6 +2873,9 @@ def run_block2_pitch_vs_live(
             use_norm_buf=use_norm_buf,
             lam_raw=lam_raw,
             lam_res=lam_res,
+            lam_cs_snr_res=lam_cs_snr_res,
+            zols_alphas=zols_alphas,
+            zols_beta_w=zols_beta_w,
             state=state,
             record_audit=return_selection_audit,
         )

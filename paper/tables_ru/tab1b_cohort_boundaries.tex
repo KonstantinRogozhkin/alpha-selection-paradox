@@ -1,0 +1,21 @@
+\begin{table}[htbp]
+\centering
+\caption{Точные границы когорт, окна оценки и режим Point-in-Time по всем пяти эмпирическим дизайнам (Блок~1 Numerai v6.0 и Блок~2 акции США)}
+\label{tab:cohort_boundaries}
+\scriptsize
+\begin{tabular}{@{}p{2.3cm}p{2.9cm}p{4.6cm}p{3.4cm}l@{}}
+\toprule
+Дизайн & Состав когорт & Правила окон обучения и DEV & Режим PIT / эмбарго & Горизонт OOS \\
+\midrule
+Блок 1A (Разнородн.) & \texttt{recent\_s3}, \texttt{deep\_exp\_s4}, \texttt{legacy} & Обуч.\ 4г/полн./10л; DEV 52э / расш.\ 52--208э / ранн.\ 2019--21 & Эмбарго 13 эр ($\text{обуч.}\to\text{DEV}\to\text{OOS}$) & W1--W5 (260 нед.) \\
+\addlinespace[2pt]
+Блок 1B (Выровн.) & \texttt{aligned\_h3y}, \texttt{h7y}, \texttt{hfull} & Обуч.\ 156 / 364 / полн.\ эр; \emph{общее} 52-эрное окно DEV & Эмбарго 13 эр; единое окно DEV & W1--W5 (260 нед.) \\
+\addlinespace[2pt]
+Блок 2A (Винтаж) & \texttt{pre1965}, \texttt{1965\_1984}, \texttt{1985+} & Вся история $< t$ ($\ge 36$ мес.) по году старта фактора & Exec-PIT (ретросп.) и Pub-PIT ($\mathrm{pub\_y}<t$) & 1995--2025 (372 мес.) \\
+\addlinespace[2pt]
+Блок 2B (Lookback) & \texttt{lookback\_3y}, \texttt{7y}, \texttt{15y} & Один пул факторов на скользящих окнах 36 / 84 / 180 мес.\ $< t$ & Exec-PIT (ретросп.) и Pub-PIT ($\mathrm{pub\_y}<t$) & 1995--2025 (372 мес.) \\
+\addlinespace[2pt]
+Блок 2C (Питч/Live) & \texttt{new\_pitch\_is} vs.\ \texttt{postpub\_live} & Питч: $t{-}5 \le \mathrm{pub\_y} < t$, DEV $\le \mathrm{s\_end}$; Live: $\mathrm{pub\_y} \le t{-}6$, DEV $> \mathrm{pub\_y}$ & Полный Publication-PIT (0 утечек) & 2000--2025 (312 мес.) \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,48 +1,66 @@
 \begin{table}[htbp]
 \centering
-\caption{Strictly Causal Annual (Jan-1) 36m Pre-Rebalance Vol-Targeted (10\% Target, Leverage Bounded in $[0.5\times, 4.0\times]$) and Turnover-Differentiated Friction Stress (Multiplier $0.5 + \mathrm{Mo.\;Rebal}$), With All Three DSR Columns Evaluated Consistently on TD@200 Stressed Returns: Full-Grid $\mathrm{DSR}^{\ast}_{\mathrm{TD}}$ ($N=7{,}632$), Effective-Trials $\mathrm{DSR}_{\mathrm{eff,TD}}$, and Selector-Grid $\mathrm{DSR}_{\mathrm{SG,TD}}$ ($N=57$)}
+\caption{Causal Annual (Jan-1) 36m Vol-Targeted Friction Stress (10\% Target, Lev.\ $[0.5\times, 4.0\times]$): Uniform CVT@200, 3:1 Turnover-Differentiated TD@200, and Realistic 10:1 Novy-Marx \& Velikov (2016) Leverage-Scaled Stress With 50\% Cross-Factor Netting Credit for $1/N$ (NMV10@200 = 20/200 bp/yr; NMV10@300 = 30/300 bp/yr Unlevered). Full-Grid $\mathrm{DSR}^{\ast}$ Uses $N=7{,}632$; $^{{\dagger}}$Marks Parameter-Free $1/N$ Evaluated at $N=1$}
 \label{tab:impl_stress}
 \tiny
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lccccccccc}
 \toprule
-Selection Rule & Mo.\ Rebal (Mult) & CVT 0 & CVT 200 & TD 200 & TD 400 & BE (bp) & $\mathrm{DSR}^{\ast}_{\mathrm{TD}}$ & $\mathrm{DSR}_{\mathrm{eff,TD}}$ & $\mathrm{DSR}_{\mathrm{SG,TD}}$ \\
+Selection Rule & Mo.\ \% & Lev & CVT 200 & TD 200 & NMV10@200 & NMV10@300 & $\mathrm{DSR}^{\ast}_{\mathrm{TD}}$ & $\mathrm{DSR}^{\ast}_{\mathrm{NMV}}$ & $\mathrm{DSR}_{\mathrm{eff,TD}}$ \\
 \midrule
-\multicolumn{10}{l}{\textit{ME$>$NYSE20 Natural Vintage (2A, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
-\quad Equal-Weight (1/N) & 50.6\% (1.01$\times$) & 1.05 & 0.87 & 0.86 & 0.68 & 1129 & 0.128 & 0.990 & 0.954 \\
-\quad Naive Pooled Residual & 98.6\% (1.49$\times$) & 1.48 & 1.31 & 1.22 & 0.97 & 1724 & 0.785 & 1.000 & 0.999 \\
-\quad Naive Pooled Raw & 97.1\% (1.47$\times$) & 1.56 & 1.39 & 1.31 & 1.06 & 1849 & 0.931 & 1.000 & 1.000 \\
-\quad Proposed Full Selector & 88.5\% (1.38$\times$) & 1.21 & 1.07 & 1.02 & 0.82 & 1723 & 0.390 & 0.999 & 0.995 \\
-\quad Hier. Emp. Bayes (Res) & 98.9\% (1.49$\times$) & 1.65 & 1.47 & 1.38 & 1.12 & 1860 & 0.962 & 1.000 & 1.000 \\
-\quad \textbf{Adaptive Shrinkage (Res)} & 99.3\% (1.49$\times$) & 1.58 & 1.40 & 1.31 & 1.04 & 1770 & 0.914 & 1.000 & 1.000 \\
-\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.2997$ / $p=0.0186$ ($\Delta=+0.53$) $|$ TD@200: $p=0.4371$ / $p=0.0465$ ($\Delta=+0.45$)} \\
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 2A (Exec-PIT Backfilled, K=10)}} \\
+\quad Equal-Weight (1/N) & 51\% & 3.30$\times$ & 0.87 & 0.86 & 0.88 & 0.80 & 1.000$^{\dagger}$ & 1.000$^{\dagger}$ & 0.990 \\
+\quad Naive Pooled Residual & 99\% & 3.31$\times$ & 1.31 & 1.22 & 0.92 & 0.64 & 0.785 & 0.218 & 1.000 \\
+\quad Naive Pooled Res + Cluster & 99\% & 3.27$\times$ & 1.41 & 1.32 & 1.01 & 0.72 & 0.922 & 0.377 & 1.000 \\
+\quad Hier. Emp. Bayes (Res) & 99\% & 3.35$\times$ & 1.47 & 1.38 & 1.06 & 0.76 & 0.962 & 0.485 & 1.000 \\
+\quad \textbf{CS-Demeaned SNR (Eq. 10)} & 99\% & 3.20$\times$ & 1.35 & 1.27 & 0.98 & 0.70 & 0.869 & 0.307 & 1.000 \\
+\quad Cohort-Intercept Z-OLS & 99\% & 3.21$\times$ & 1.32 & 1.24 & 0.94 & 0.66 & 0.840 & 0.237 & 1.000 \\
+\quad \textit{LW vs.\ 1/N (EB / CS-SNR)} & \multicolumn{9}{l}{TD@200: $p=0.0236$ / $p=0.0777$ $|$ NMV10@200: $p=0.4235$ / $p=0.6711$} \\
 \addlinespace[2.5pt]
-\multicolumn{10}{l}{\textit{ME$>$NYSE20 Multi-Lookback (2B, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
-\quad Equal-Weight (1/N) & 49.7\% (1.00$\times$) & 1.02 & 0.84 & 0.84 & 0.65 & 1103 & 0.100 & 0.986 & 0.991 \\
-\quad Naive Pooled Residual & 72.5\% (1.23$\times$) & 1.35 & 1.20 & 1.16 & 0.98 & 1783 & 0.715 & 1.000 & 1.000 \\
-\quad Naive Pooled Raw & 79.6\% (1.30$\times$) & 1.10 & 0.97 & 0.93 & 0.76 & 1668 & 0.214 & 0.997 & 0.998 \\
-\quad Proposed Full Selector & 80.6\% (1.31$\times$) & 1.35 & 1.20 & 1.16 & 0.97 & 1845 & 0.708 & 1.000 & 1.000 \\
-\quad Hier. Emp. Bayes (Res) & 80.3\% (1.30$\times$) & 1.52 & 1.37 & 1.32 & 1.13 & 1991 & 0.952 & 1.000 & 1.000 \\
-\quad \textbf{Adaptive Shrinkage (Res)} & 77.6\% (1.28$\times$) & 1.44 & 1.29 & 1.25 & 1.05 & 1891 & 0.870 & 1.000 & 1.000 \\
-\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.0913$ / $p=0.0188$ ($\Delta=+0.45$) $|$ TD@200: $p=0.1344$ / $p=0.0331$ ($\Delta=+0.41$)} \\
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 2B (Exec-PIT Backfilled, K=10)}} \\
+\quad Equal-Weight (1/N) & 50\% & 3.29$\times$ & 0.84 & 0.84 & 0.86 & 0.77 & 1.000$^{\dagger}$ & 1.000$^{\dagger}$ & 0.986 \\
+\quad Naive Pooled Residual & 73\% & 2.16$\times$ & 1.20 & 1.16 & 1.09 & 0.96 & 0.715 & 0.561 & 1.000 \\
+\quad Naive Pooled Res + Cluster & 78\% & 2.65$\times$ & 1.29 & 1.25 & 1.11 & 0.95 & 0.870 & 0.620 & 1.000 \\
+\quad Hier. Emp. Bayes (Res) & 80\% & 2.83$\times$ & 1.37 & 1.32 & 1.17 & 0.98 & 0.952 & 0.740 & 1.000 \\
+\quad \textbf{CS-Demeaned SNR (Eq. 10)} & 78\% & 2.66$\times$ & 1.31 & 1.26 & 1.13 & 0.97 & 0.894 & 0.665 & 1.000 \\
+\quad Cohort-Intercept Z-OLS & 85\% & 2.75$\times$ & 1.41 & 1.36 & 1.21 & 1.04 & 0.972 & 0.823 & 1.000 \\
+\quad \textit{LW vs.\ 1/N (EB / CS-SNR)} & \multicolumn{9}{l}{TD@200: $p=0.0139$ / $p=0.0249$ $|$ NMV10@200: $p=0.1150$ / $p=0.1434$} \\
 \addlinespace[2.5pt]
-\multicolumn{10}{l}{\textit{VW-Force Multi-Lookback (2B, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
-\quad Equal-Weight (1/N) & 49.8\% (1.00$\times$) & 0.95 & 0.76 & 0.76 & 0.57 & 1013 & 0.170 & 0.962 & 0.975 \\
-\quad Naive Pooled Residual & 72.6\% (1.23$\times$) & 0.77 & 0.65 & 0.62 & 0.47 & 1254 & 0.063 & 0.806 & 0.847 \\
-\quad Naive Pooled Raw & 68.2\% (1.18$\times$) & 0.83 & 0.71 & 0.69 & 0.54 & 1354 & 0.083 & 0.913 & 0.938 \\
-\quad Proposed Full Selector & 76.8\% (1.27$\times$) & 0.81 & 0.71 & 0.68 & 0.54 & 1512 & 0.172 & 0.804 & 0.835 \\
-\quad Hier. Emp. Bayes (Res) & 70.6\% (1.21$\times$) & 0.90 & 0.77 & 0.74 & 0.58 & 1372 & 0.173 & 0.927 & 0.946 \\
-\quad \textbf{Adaptive Shrinkage (Res)} & 66.8\% (1.17$\times$) & 0.88 & 0.77 & 0.75 & 0.62 & 1558 & 0.194 & 0.925 & 0.945 \\
-\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.8511$ / $p=0.9719$ ($\Delta=+0.01$) $|$ TD@200: $p=0.7713$ / $p=0.9606$ ($\Delta=-0.01$)} \\
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 2A (Full Pub-PIT $\mathrm{pub\_y}<t$, K=10)}} \\
+\quad Equal-Weight (1/N) & 48\% & 3.22$\times$ & 0.63 & 0.63 & 0.65 & 0.57 & 1.000$^{\dagger}$ & 1.000$^{\dagger}$ & 0.840 \\
+\quad Naive Pooled Residual & 85\% & 3.10$\times$ & 0.71 & 0.65 & 0.41 & 0.18 & 0.016 & 0.000 & 0.847 \\
+\quad Naive Pooled Res + Cluster & 84\% & 3.26$\times$ & 0.84 & 0.78 & 0.52 & 0.27 & 0.063 & 0.002 & 0.958 \\
+\quad Hier. Emp. Bayes (Res) & 84\% & 3.28$\times$ & 0.87 & 0.81 & 0.55 & 0.30 & 0.086 & 0.002 & 0.971 \\
+\quad \textbf{CS-Demeaned SNR (Eq. 10)} & 84\% & 3.17$\times$ & 0.86 & 0.80 & 0.56 & 0.32 & 0.078 & 0.003 & 0.968 \\
+\quad Cohort-Intercept Z-OLS & 80\% & 3.27$\times$ & 0.85 & 0.80 & 0.55 & 0.31 & 0.076 & 0.003 & 0.969 \\
+\quad \textit{LW vs.\ 1/N (EB / CS-SNR)} & \multicolumn{9}{l}{TD@200: $p=0.4217$ / $p=0.4366$ $|$ NMV10@200: $p=0.6370$ / $p=0.6688$} \\
 \addlinespace[2.5pt]
-\multicolumn{10}{l}{\textit{VW-Force Orig.\ Pitch vs.\ Live (2C, K=10, Strict PIT, Annual Causal 36m 10\% Vol)}} \\
-\quad Equal-Weight (1/N) & 48.2\% (0.98$\times$) & 0.73 & 0.55 & 0.55 & 0.38 & 806 & 0.020 & 0.697 & 0.694 \\
-\quad Naive Pooled Residual & 68.7\% (1.19$\times$) & 0.41 & 0.25 & 0.22 & 0.02 & 501 & 0.000 & 0.119 & 0.117 \\
-\quad Naive Pooled Raw & 65.9\% (1.16$\times$) & 0.26 & 0.15 & 0.14 & 0.01 & 485 & 0.000 & 0.072 & 0.071 \\
-\quad Proposed Full Selector & 65.6\% (1.16$\times$) & 0.29 & 0.18 & 0.16 & 0.04 & 536 & 0.000 & 0.093 & 0.092 \\
-\quad Hier. Emp. Bayes (Res) & 66.8\% (1.17$\times$) & 0.31 & 0.14 & 0.11 & -0.09 & 359 & 0.000 & 0.040 & 0.039 \\
-\quad \textbf{Adaptive Shrinkage (Res)} & 70.2\% (1.20$\times$) & 0.46 & 0.30 & 0.26 & 0.06 & 558 & 0.000 & 0.167 & 0.165 \\
-\quad \textit{LW vs.\ 1/N (Proposed / Shrinkage)} & \multicolumn{9}{l}{CVT@200: $p=0.1748$ / $p=0.2233$ ($\Delta=-0.25$) $|$ TD@200: $p=0.1502$ / $p=0.1618$ ($\Delta=-0.29$)} \\
+\multicolumn{10}{l}{\textit{ME$>$NYSE20 2B (Full Pub-PIT $\mathrm{pub\_y}<t$, K=10)}} \\
+\quad Equal-Weight (1/N) & 48\% & 3.24$\times$ & 0.62 & 0.62 & 0.65 & 0.56 & 1.000$^{\dagger}$ & 1.000$^{\dagger}$ & 0.836 \\
+\quad Naive Pooled Residual & 71\% & 2.27$\times$ & 1.01 & 0.97 & 0.89 & 0.75 & 0.302 & 0.158 & 0.999 \\
+\quad Naive Pooled Res + Cluster & 69\% & 2.61$\times$ & 0.96 & 0.93 & 0.82 & 0.68 & 0.200 & 0.071 & 0.998 \\
+\quad Hier. Emp. Bayes (Res) & 72\% & 2.80$\times$ & 0.95 & 0.92 & 0.79 & 0.63 & 0.185 & 0.046 & 0.998 \\
+\quad \textbf{CS-Demeaned SNR (Eq. 10)} & 69\% & 2.61$\times$ & 0.95 & 0.92 & 0.81 & 0.67 & 0.185 & 0.062 & 0.998 \\
+\quad Cohort-Intercept Z-OLS & 74\% & 2.80$\times$ & 0.95 & 0.91 & 0.76 & 0.59 & 0.176 & 0.035 & 0.997 \\
+\quad \textit{LW vs.\ 1/N (EB / CS-SNR)} & \multicolumn{9}{l}{TD@200: $p=0.1991$ / $p=0.1952$ $|$ NMV10@200: $p=0.5277$ / $p=0.4611$} \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{VW-Force 2B (Exec-PIT Backfilled, K=10)}} \\
+\quad Equal-Weight (1/N) & 50\% & 3.36$\times$ & 0.76 & 0.76 & 0.78 & 0.69 & 1.000$^{\dagger}$ & 1.000$^{\dagger}$ & 0.962 \\
+\quad Naive Pooled Residual & 73\% & 1.83$\times$ & 0.65 & 0.62 & 0.60 & 0.51 & 0.063 & 0.050 & 0.806 \\
+\quad Naive Pooled Res + Cluster & 67\% & 2.14$\times$ & 0.74 & 0.72 & 0.68 & 0.59 & 0.159 & 0.113 & 0.904 \\
+\quad Hier. Emp. Bayes (Res) & 71\% & 1.95$\times$ & 0.77 & 0.74 & 0.71 & 0.61 & 0.173 & 0.131 & 0.927 \\
+\quad \textbf{CS-Demeaned SNR (Eq. 10)} & 67\% & 2.17$\times$ & 0.78 & 0.76 & 0.71 & 0.62 & 0.202 & 0.145 & 0.930 \\
+\quad Cohort-Intercept Z-OLS & 79\% & 2.01$\times$ & 0.73 & 0.70 & 0.66 & 0.56 & 0.173 & 0.130 & 0.845 \\
+\quad \textit{LW vs.\ 1/N (EB / CS-SNR)} & \multicolumn{9}{l}{TD@200: $p=0.9254$ / $p=0.9814$ $|$ NMV10@200: $p=0.7501$ / $p=0.7760$} \\
+\addlinespace[2.5pt]
+\multicolumn{10}{l}{\textit{VW-Force Orig.\ Pitch vs.\ Live (2C, Full Pub-PIT, K=10)}} \\
+\quad Equal-Weight (1/N) & 48\% & 3.20$\times$ & 0.55 & 0.55 & 0.58 & 0.50 & 0.998$^{\dagger}$ & 0.999$^{\dagger}$ & 0.697 \\
+\quad Naive Pooled Residual & 69\% & 2.45$\times$ & 0.25 & 0.22 & 0.12 & -0.03 & 0.000 & 0.000 & 0.119 \\
+\quad Naive Pooled Res + Cluster & 69\% & 2.42$\times$ & 0.21 & 0.18 & 0.09 & -0.05 & 0.000 & 0.000 & 0.084 \\
+\quad Hier. Emp. Bayes (Res) & 67\% & 2.39$\times$ & 0.14 & 0.11 & 0.01 & -0.13 & 0.000 & 0.000 & 0.040 \\
+\quad \textbf{CS-Demeaned SNR (Eq. 10)} & 71\% & 2.35$\times$ & 0.36 & 0.32 & 0.23 & 0.08 & 0.001 & 0.000 & 0.250 \\
+\quad Cohort-Intercept Z-OLS & 69\% & 2.45$\times$ & 0.35 & 0.32 & 0.22 & 0.08 & 0.001 & 0.000 & 0.247 \\
+\quad \textit{LW vs.\ 1/N (EB / CS-SNR)} & \multicolumn{9}{l}{TD@200: $p=0.0486$ / $p=0.2592$ $|$ NMV10@200: $p=0.0114$ / $p=0.0872$} \\
 \bottomrule
 \end{tabular}}
 \end{table}

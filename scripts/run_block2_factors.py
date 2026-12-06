@@ -196,6 +196,7 @@ def main() -> None:
             "generated_at_utc": datetime.now(UTC).isoformat(),
             "protocol_sha256": protocol_sha,
             "pit_audit_v3": True,
+            "v4_unbundled_and_cost_audit": True,
             "pit_fixes": [
                 "P0.1_removed_future_12m_oos_completeness_filter",
                 "P0.2_strict_post_publication_design_2c_pub_y_lt_yr",
@@ -416,7 +417,7 @@ def main() -> None:
     }
     all_out["pit_audit_diff"] = pit_deltas
 
-    out_path.write_text(json.dumps(all_out, indent=2, ensure_ascii=False))
+    out_path.write_text(json.dumps(all_out, separators=(",", ":"), ensure_ascii=False))
     print(f"\n[block2] saved complete economic replication to {out_path}", flush=True)
 
     pit_diff_path.write_text(json.dumps(pit_audit_doc, indent=2, ensure_ascii=False))

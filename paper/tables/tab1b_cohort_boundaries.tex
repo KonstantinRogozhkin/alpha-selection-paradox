@@ -1,0 +1,21 @@
+\begin{table}[htbp]
+\centering
+\caption{Exact Cohort Boundaries, Evaluation Windows, and Point-in-Time Scope Across All Five Empirical Designs (Block 1 Numerai v6.0 and Block 2 U.S.\ Equities)}
+\label{tab:cohort_boundaries}
+\scriptsize
+\begin{tabular}{@{}p{2.3cm}p{2.9cm}p{4.6cm}p{3.4cm}l@{}}
+\toprule
+Design & Cohort Definitions & Training / DEV Window Rules & PIT / Embargo Rule & OOS Span \\
+\midrule
+Block 1A (Staggered) & \texttt{recent\_s3}, \texttt{deep\_exp\_s4}, \texttt{legacy} & Train 4y/full/10y; DEV recent 52e / exp.\ 52--208e / early 2019--21 & 13-era gap ($\text{train}\to\text{DEV}\to\text{OOS}$) & W1--W5 (260w) \\
+\addlinespace[2pt]
+Block 1B (Aligned) & \texttt{aligned\_h3y}, \texttt{h7y}, \texttt{hfull} & Train 156 / 364 / full eras; \emph{identical} 52-era DEV window & 13-era embargo; aligned DEV & W1--W5 (260w) \\
+\addlinespace[2pt]
+Block 2A (Vintage) & \texttt{pre1965}, \texttt{1965\_1984}, \texttt{1985+} & Full inception history $< t$ ($\ge 36$m) per natural start year & Exec-PIT (backfilled) \& Pub-PIT ($\mathrm{pub\_y}<t$) & 1995--2025 (372m) \\
+\addlinespace[2pt]
+Block 2B (Lookback) & \texttt{lookback\_3y}, \texttt{7y}, \texttt{15y} & Same factor pool evaluated over trailing 36 / 84 / 180m $< t$ & Exec-PIT (backfilled) \& Pub-PIT ($\mathrm{pub\_y}<t$) & 1995--2025 (372m) \\
+\addlinespace[2pt]
+Block 2C (Pitch/Live) & \texttt{new\_pitch\_is} vs.\ \texttt{postpub\_live} & Pitch: $t{-}5 \le \mathrm{pub\_y} < t$, DEV $\le \mathrm{s\_end}$; Live: $\mathrm{pub\_y} \le t{-}6$, DEV $> \mathrm{pub\_y}$ & Full Publication-PIT (zero unpub.\ leakage) & 2000--2025 (312m) \\
+\bottomrule
+\end{tabular}
+\end{table}

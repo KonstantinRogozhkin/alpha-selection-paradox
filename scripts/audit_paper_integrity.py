@@ -63,6 +63,7 @@ def main() -> None:
         root / "results/block0_scorer_parity.json",
         root / "results/block1/full/block1_full_results.json",
         root / "results/block1/full/block1_v3_diagnostics.json",
+        root / "results/block1/full/block1_v4_all_windows_high_rho.json",
         root / "results/block2/data_manifest.json",
         root / "results/block2/block2_results.json",
         root / "results/block2/pit_audit_diff.json",
@@ -122,6 +123,7 @@ def main() -> None:
 
     for extra_rel in (
         "results/block1/full/block1_v3_diagnostics.json",
+        "results/block1/full/block1_v4_all_windows_high_rho.json",
         "results/monte_carlo_validation.json",
     ):
         ep = root / extra_rel
@@ -139,22 +141,25 @@ def main() -> None:
     if not pit_path.exists():
         violations.append("[MISSING] results/block2/pit_audit_diff.json")
 
-    # 3. Verify all \input, \includegraphics targets, and zero placeholders in main.tex
-    main_tex = root / "paper/main.tex"
-    if main_tex.exists():
-        tex_text = main_tex.read_text(encoding="utf-8")
-        if "PLACEHOLDER" in tex_text:
-            violations.append("[TEX] Unresolved PLACEHOLDER found in paper/main.tex")
-        for m in re.finditer(r"\\input\{([^}]+)\}", tex_text):
-            rel_t = m.group(1)
-            cand = root / "paper" / (rel_t if rel_t.endswith(".tex") else f"{rel_t}.tex")
-            if not cand.exists():
-                violations.append(f"[TEX] Missing \\input target: {cand.relative_to(root)}")
-        for m in re.finditer(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}", tex_text):
-            rel_f = m.group(1)
-            cand = root / "paper" / rel_f
-            if not cand.exists() and not (root / "paper" / f"{rel_f}.pdf").exists():
-                violations.append(f"[TEX] Missing figure target: {rel_f}")
+    # 3. Verify all \input, \includegraphics targets, and zero placeholders in EN & RU TeX
+    for tex_name in ("paper/main.tex", "paper/main_ru.tex"):
+        tex_path = root / tex_name
+        if tex_path.exists():
+            tex_text = tex_path.read_text(encoding="utf-8")
+            if "PLACEHOLDER" in tex_text:
+                violations.append(f"[TEX] Unresolved PLACEHOLDER found in {tex_name}")
+            for m in re.finditer(r"\\input\{([^}]+)\}", tex_text):
+                rel_t = m.group(1)
+                cand = root / "paper" / (rel_t if rel_t.endswith(".tex") else f"{rel_t}.tex")
+                if not cand.exists():
+                    violations.append(
+                        f"[TEX] Missing \\input target in {tex_name}: {cand.relative_to(root)}"
+                    )
+            for m in re.finditer(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}", tex_text):
+                rel_f = m.group(1)
+                cand = root / "paper" / rel_f
+                if not cand.exists() and not (root / "paper" / f"{rel_f}.pdf").exists():
+                    violations.append(f"[TEX] Missing figure target in {tex_name}: {rel_f}")
 
     report = {
         "protocol_sha256": proto_sha,

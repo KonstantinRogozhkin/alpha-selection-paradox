@@ -1,5 +1,5 @@
 {
-  "generated_at_utc": "2026-12-06T02:18:17.866341+00:00",
+  "generated_at_utc": "2026-12-06T13:25:38.114591+00:00",
   "protocol_sha256": "336d21117925609cb76f7b663d6c19d1865d8096a0ba86bd7152b19cc7f7d13a",
   "pit_fixes_applied": [
     "P0.1: Removed future 12-month OOS completeness filter from Jan 1 eligibility; replaced with pre-rebalance history + prior-month liveness + pro-rata OOS fallback.",

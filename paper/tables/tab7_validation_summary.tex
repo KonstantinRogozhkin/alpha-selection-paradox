@@ -1,6 +1,6 @@
 \begin{table}[htbp]
 \centering
-\caption{Independent Validation Summary: 10,000-Trial Monte Carlo (MC4), Zero-Retraining Fixed-Model Counterfactual, Real Numerai W5 High-$\rho$ Verification, and 260-Week Autocorrelation / Purged CSCV PBO Audit}
+\caption{Independent Validation Summary: 10,000-Trial Monte Carlo (MC4), Zero-Retraining Fixed-Model Counterfactual (With 12-Week Block-Bootstrap 95\% CIs), Real Numerai All-Window W1--W5 High-$\rho$ Verification (Lo NW-12 Deflated), and 260-Week Autocorrelation / Purged CSCV PBO Audit}
 \label{tab:validation_summary}
 \tiny
 \resizebox{\textwidth}{!}{%
@@ -15,9 +15,11 @@ Validation Experiment & Metric 1 & Metric 2 & Metric 3 & Key Finding \\
 \quad Buffered / Binary Gate & 0.00353 / 0.00592 & 0.00921 / 0.02152 & 0.00880 / 0.01487 & 1.5--2.5$\times$ worse than \eqref{eq:snr_lambda} \\
 \quad DEV-Only Hier.\ EB \eqref{eq:hier_eb} & Mean $r$: 0.09860 & Max $r$: 0.37733 & Top-5 $Y$: 0.20063 & Fails at $C_B < 0$ \\
 \addlinespace[2pt]
-\multicolumn{5}{l}{\textit{Panel B: Real Numerai v6.0 Fixed-Model Counterfactual, High-$\rho$ W5, \& Autocorrelation Audit}} \\
-\quad Fixed-Model Counterfactual (35) & Aligned Top-5: +0.00166 & Staggered Pool: +0.00084 & Centered: +0.00144 & Halves Top-5 ($C_B=0$) \\
-\quad Real W5 High-$\rho$ ($\rho \in [0.12, 1.00]$) & $\hat{\alpha}_{\perp}$: -0.76 ($\bar{\rho}=1.00$) & CORR: -1.53 & $\widehat{\mathrm{BMC}}$: +0.33 & $r_{y^\perp, s^\perp}$: \textbf{+1.86} \\
+\multicolumn{5}{l}{\textit{Panel B: Real Numerai v6.0 Fixed-Model Counterfactual (260w CIs), All-Window W1--W5 High-$\rho$ (Lo NW-12), \& Autocorrelation Audit}} \\
+\quad Fixed-Model 3-Copy ($C_B=0$, 105) & Aligned: +0.00166 & Stag.\ Pool: +0.00084 & Centered: +0.00144 & Halves Top-5; 87\% recov. \\
+\quad Fixed-Model Struct.\ (35, 260w CI) & Aligned: +0.00114 & Stag.\ Pool: +0.00166 & Centered: +0.00061 & 95\% CI [-0.0017, +0.0006] (LW $p=0.168$) \\
+\quad W1--W5 Pure Blends (260w, Top-5) & $\hat{\alpha}_{\perp}$: +0.00006 (Lo +0.67, $\bar{\rho}=1.00$) & $\widehat{\mathrm{BMC}}$: \textbf{+0.00137} (Lo +0.57, $\bar{\rho}=0.54$) & $r_{y^\perp, s^\perp}$: +0.00041 (Lo +0.31, $\rho_S=+0.100$) & 22$\times$ raw BMC loss; LW $p=0.294$ \\
+\quad W1--W5 FWL Unit-$\alpha$ (260w, Top-5) & $\hat{\alpha}_{\perp}$: +0.00058 (Lo +0.73, $\bar{\rho}=0.97$) & $\widehat{\mathrm{BMC}}$: \textbf{+0.00134} (Lo +0.40, $\bar{\rho}=0.38$) & $r_{y^\perp, s^\perp}$: +0.00016 (Lo +0.07, $\rho_S=+0.107$) & Clones inflate Lo-SR (LW $p=0.002$) \\
 \quad 260-Week Autocorr.\ \& Purged PBO & Lag-1 $\rho_1=+0.788$ & Lo NW-12: 2.56$\times$ & Model PBO: 0.123$\to$0.270 & Sel.\ PBO: 0.544 \\
 \bottomrule
 \end{tabular}}

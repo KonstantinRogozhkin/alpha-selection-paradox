@@ -30107,5 +30107,69 @@
       "hier_bayes_res": 0.3312291351175578,
       "causal_shrinkage_res": 0.4688970009339106
     }
+  },
+  "block1_v4_all_windows_summary": {
+    "pure_real_blends_top5_260w": {
+      "alpha_perp_hat": {
+        "mean_oos_bmc": 6.163747736075729e-05,
+        "lo_nw12_sharpe_260w": 0.668003614905214,
+        "mean_dev_rho": 0.9995756998920674,
+        "mean_spearman_vs_oos_bmc": 0.0872780447272469
+      },
+      "raw_corr": {
+        "mean_oos_bmc": 4.3580240365352486e-05,
+        "lo_nw12_sharpe_260w": 0.07013393988758508,
+        "mean_dev_rho": 0.9844238155242098,
+        "mean_spearman_vs_oos_bmc": 0.02355631358271699
+      },
+      "bmc_hat": {
+        "mean_oos_bmc": 0.0013687527114534888,
+        "lo_nw12_sharpe_260w": 0.5714993456110969,
+        "mean_dev_rho": 0.5391292232186452,
+        "mean_spearman_vs_oos_bmc": 0.046796333043606614
+      },
+      "partial_corr_hat": {
+        "mean_oos_bmc": 0.00041189251939857305,
+        "lo_nw12_sharpe_260w": 0.30992818097000446,
+        "mean_dev_rho": 0.8899456194491971,
+        "mean_spearman_vs_oos_bmc": 0.09951771362469652
+      }
+    },
+    "unified_fwl_top5_260w": {
+      "alpha_perp_hat": {
+        "mean_oos_bmc": 0.0005769742133649397,
+        "lo_nw12_sharpe_260w": 0.7349099303137292,
+        "mean_dev_rho": 0.9663999999999999,
+        "mean_spearman_vs_oos_bmc": 0.10283177810212592
+      },
+      "raw_corr": {
+        "mean_oos_bmc": 0.0003264694938368672,
+        "lo_nw12_sharpe_260w": 0.40906491156625263,
+        "mean_dev_rho": 0.9696,
+        "mean_spearman_vs_oos_bmc": 0.022217229447168595
+      },
+      "bmc_hat": {
+        "mean_oos_bmc": 0.0013374472178356565,
+        "lo_nw12_sharpe_260w": 0.396229822361371,
+        "mean_dev_rho": 0.3820000000000001,
+        "mean_spearman_vs_oos_bmc": 0.07444151073355529
+      },
+      "partial_corr_hat": {
+        "mean_oos_bmc": 0.0001587103362253524,
+        "lo_nw12_sharpe_260w": 0.07003615617185356,
+        "mean_dev_rho": 0.768,
+        "mean_spearman_vs_oos_bmc": 0.10696346585404085
+      }
+    },
+    "fixed_model_structural_260w_top5": {
+      "aligned_mean_oos_bmc": 0.0011414290742816776,
+      "staggered_pooled_mean_oos_bmc": 0.0016576868823947244,
+      "staggered_centered_mean_oos_bmc": 0.0006110935198254086,
+      "ci_aligned_minus_pooled": [
+        -0.0017023128631339533,
+        0.0005717596514237602
+      ],
+      "lw_aligned_vs_pooled_p": 0.16796090497878158
+    }
   }
 }

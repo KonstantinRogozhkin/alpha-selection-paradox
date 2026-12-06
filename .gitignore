@@ -22,6 +22,7 @@ results/block1/*
 results/block1/full/*
 !results/block1/full/block1_full_results.json
 !results/block1/full/block1_v3_diagnostics.json
+!results/block1/full/block1_v4_all_windows_high_rho.json
 !results/block2/
 results/block2/*
 !results/block2/data_manifest.json

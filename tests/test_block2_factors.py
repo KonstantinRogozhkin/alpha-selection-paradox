@@ -122,12 +122,24 @@ def test_block2_synthetic_end_to_end() -> None:
         assert 0.0 <= pf["dsr_selector_grid"]["dsr"] <= 1.0
         assert math.isfinite(pf["lo_sharpe_net15"]["lo_sharpe"])
 
-        # Exploratory v3 extensions present and well-formed
+        # Exploratory v3/v4 extensions present and well-formed
         for ext_rule in EXPLORATORY_EXTENSION_RULES:
             assert ext_rule in k5
         cs_res = k5["causal_shrinkage_res"]
         assert 0.0 <= cs_res["mean_lambda"] <= 1.0
         assert len(cs_res["lambda_by_year"]) == 9
+        cs_snr = k5["causal_shrinkage_cs_snr_res"]
+        assert 0.0 <= cs_snr["mean_lambda"] <= 1.0
+        assert len(cs_snr["lambda_by_year"]) == 9
+        assert "200bps_mo" in pf["nmv10_netting_stress"]
+        assert (
+            pf["nmv10_netting_stress"]["300bps_mo"]["sharpe"]
+            < pf["nmv10_netting_stress"]["100bps_mo"]["sharpe"]
+        )
+        assert k5["equal_all"]["nmv10_netting_stress"]["200bps_mo"]["netting_multiplier"] == 0.5
+        assert pf["nmv10_netting_stress"]["200bps_mo"]["netting_multiplier"] == 1.0
+        assert res["selector_cscv_pbo_active_only"] is not None
+        assert 0.0 <= res["selector_cscv_pbo_active_only"]["purged_1m"]["pbo"] <= 1.0
 
         tests_k5 = k5["_tests"]
         assert "ledoit_wolf_proposed_vs_equal_all_volmatched_net200" in tests_k5
@@ -136,6 +148,12 @@ def test_block2_synthetic_end_to_end() -> None:
         assert "ledoit_wolf_proposed_vs_equal_all_turnover_weighted_net200" in tests_k5
         assert "ledoit_wolf_causal_shrinkage_res_vs_equal_all" in tests_k5
         assert "ledoit_wolf_hier_bayes_res_vs_equal_all" in tests_k5
+        assert "ledoit_wolf_naive_res_cluster_vs_naive_pooled_bmc" in tests_k5
+        assert "ledoit_wolf_causal_shrinkage_res_vs_naive_res_cluster" in tests_k5
+        assert "ledoit_wolf_causal_shrinkage_cs_snr_res_vs_naive_res_cluster" in tests_k5
+        assert "ledoit_wolf_hier_bayes_res_vs_naive_res_cluster" in tests_k5
+        assert "ledoit_wolf_hier_bayes_res_vs_equal_all_nmv10_200" in tests_k5
+        assert tests_k5["selector_cscv_pbo_active_only"] is not None
 
         assert len(res["proposition2_ff6_r2_tertiles"]) == 3
         t0 = res["proposition2_ff6_r2_tertiles"][0]

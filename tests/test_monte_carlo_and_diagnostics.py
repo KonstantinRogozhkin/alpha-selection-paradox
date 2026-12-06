@@ -62,6 +62,14 @@ def test_protocol_sha256_is_frozen_and_addendum_complete() -> None:
         "H3",
         "Point-in-Time",
         "Confirmatory vs. Exploratory Ledger",
+        "D11",
+        "D12",
+        "D13",
+        "D14",
+        "naive_pooled_res_cluster",
+        "causal_shrinkage_cs_snr_res",
+        "causal_cohort_zols_res",
+        "NMV10",
     ):
         assert required_token in text, f"Missing {required_token!r} in PROTOCOL_ADDENDUM.md"
 
@@ -373,3 +381,86 @@ def test_block1_v3_diagnostics_json_receipt() -> None:
     assert "S10_purged_12eras" in pbo["model_level_260w_x_35models"]
     assert "K=5" in pbo["selector_level_260w_x_12rules"]
     assert "K=10" in pbo["selector_level_260w_x_12rules"]
+
+
+def test_block2_v4_receipt_contracts() -> None:
+    """Verify v4 Block 2 JSON receipt contracts: 23 rules, unbundled clustering p-value,
+    zero full-grid DSR*>0.95 under Full Publication-PIT or NMV10@200, N=1 for 1/N, and
+    active-only PBO exceeding all-rule PBO in Design 2C.
+    """
+    b2_path = REPO_ROOT / "results/block2/block2_results.json"
+    assert b2_path.exists()
+    b2 = json.loads(b2_path.read_text(encoding="utf-8"))
+    assert b2["provenance"]["protocol_sha256"] == FROZEN_PROTOCOL_SHA256
+
+    # 1. Unbundled VW-Force 2A clustering control beats unclustered naive pooled residual (p < 0.05)
+    vw2a_k10 = b2["universes"]["vw_force"]["2A_natural_vintage"]["selector_results"]["K=10"]
+    rule_names = [k for k in vw2a_k10 if k != "_tests"]
+    assert len(rule_names) == 23
+    for req in (
+        "naive_pooled_res_cluster",
+        "centered_res_cluster",
+        "causal_shrinkage_cs_snr_res",
+        "causal_cohort_zols_res",
+    ):
+        assert req in vw2a_k10
+    lw_cluster = vw2a_k10["_tests"]["ledoit_wolf_naive_res_cluster_vs_naive_pooled_bmc"]
+    assert lw_cluster["p_value"] < 0.02
+
+    # 2. Zero active rules clear full-grid DSR* > 0.95 under NMV10@200 in ANY Exec-PIT panel
+    for u in ("liq_nyse20", "vw_force"):
+        for d in ("2A_natural_vintage", "2B_multi_lookback"):
+            k10 = b2["universes"][u][d]["selector_results"]["K=10"]
+            assert k10["equal_all"]["nmv10_netting_stress"]["200bps_mo"]["dsr_n1"]["dsr"] > 0.99
+            active_nmv = [
+                k10[r]["nmv10_netting_stress"]["200bps_mo"]["dsr_strict"]["dsr"]
+                for r in k10
+                if r not in ("_tests", "equal_all")
+            ]
+            assert max(active_nmv) < 0.95
+
+    # 3. Zero active rules clear full-grid DSR* > 0.95 in ANY Full Pub-PIT (pub_y < t) panel
+    for u in ("liq_nyse20", "vw_force"):
+        for d in ("2A_natural_vintage", "2B_multi_lookback"):
+            k10 = b2["pit_pub_filtered_sensitivity"][u][d]["selector_results"]["K=10"]
+            active_td = [
+                k10[r]["turnover_differentiated_stress"]["200bps_yr"]["dsr_strict"]["dsr"]
+                for r in k10
+                if r not in ("_tests", "equal_all")
+            ]
+            assert max(active_td) < 0.95
+
+    # 4. Active-only PBO strictly exceeds all-rule PBO in Design 2C VW-Force (removing 1/N anchor)
+    d2c = b2["design_2c_pitch_vs_live"]["vw_force__pitch_original_paper_vs_live_exec"]
+    pbo_all = d2c["selector_cscv_pbo"]["purged_1m"]["pbo"]
+    pbo_act = d2c["selector_cscv_pbo_active_only"]["purged_1m"]["pbo"]
+    assert pbo_act > pbo_all + 0.15
+
+
+def test_block1_v4_all_windows_colab_receipt_contracts() -> None:
+    """Verify v4 Block 1 all-window W1-W5 (260w) Colab JSON receipt contracts."""
+    p = REPO_ROOT / "results/block1/full/block1_v4_all_windows_high_rho.json"
+    assert p.exists()
+    d = json.loads(p.read_text(encoding="utf-8"))
+    assert d["provenance"]["protocol_sha256"] == FROZEN_PROTOCOL_SHA256
+    assert d["provenance"]["dataset"] == "numerai-public-v6.0"
+    hr = d["high_rho_prop2_all_windows_W1_W5"]
+    assert hr["n_oos_weeks_total"] == 260
+    assert set(hr["families"].keys()) == {
+        "pure_real_benchmark_blends",
+        "calibrated_rho_grid_with_estimation_jitter",
+        "unified_fwl_unit_alpha_grid",
+    }
+    for fam in hr["families"].values():
+        assert len(fam["per_window"]) == 5
+        t5 = fam["stitched_260w_W1_W5"]["top5"]
+        assert t5["alpha_perp_hat"]["mean_dev_rho_across_windows"] > 0.92
+        assert t5["bmc_hat"]["mean_oos_bmc"] > t5["alpha_perp_hat"]["mean_oos_bmc"]
+        assert (
+            t5["partial_corr_hat"]["mean_spearman_vs_oos_bmc"]
+            > t5["raw_corr"]["mean_spearman_vs_oos_bmc"]
+        )
+    fmc = d["fixed_model_counterfactual_bootstrap_cis"]["W1_to_W5_260w"]["top5"]
+    assert fmc["n_weeks"] == 260
+    assert "bootstrap_12w_aligned_minus_pooled_bmc" in fmc
+    assert "lw_nw12_aligned_vs_pooled" in fmc

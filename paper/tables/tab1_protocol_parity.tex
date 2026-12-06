@@ -1,6 +1,6 @@
 \begin{table}[htbp]
 \centering
-\caption{Public Datasets, Frozen Protocol \& Addendum Audit, and Scorer Parity (Block 0)}
+\caption{Public Datasets, Internal Frozen Protocol \& Addendum Audit, and Scorer Parity (Block 0)}
 \label{tab:protocol_parity}
 \small
 \resizebox{\textwidth}{!}{%
@@ -11,9 +11,9 @@ Component & Public Source & Coverage / Scope & Verification Receipt \\
 Block 0 Parity & \texttt{numerai-tools} v0.7.2 & 50 models $\times$ 52 eras & $\max|\Delta\mathrm{CORR}| = $ $2.78\times 10^{-16}$ \\
 Block 0 BMC & \texttt{correlation\_contribution} & 364,140 stock-era rows & $\max|\Delta\mathrm{BMC}| = $ $9.02\times 10^{-17}$ ($r=1.000$) \\
 Block 1 Panel & Numerai Public v6.0 & 2003--2026, 1,229 eras, 1,040 feat. & 13-era embargo, stride=8, SHA-256 \\
-Block 2 Factors & Open Source Asset Pricing (2026.10) & 212 U.S.\ factors, 3 screens (strict PIT) & 1995--2025 (372m OOS), SHA-256 \\
-Block 2 Bench & Kenneth R.\ French Data Library & FF5 + Momentum (FF6) & Causal 36m vol-target, 0--400 bp/yr \\
-Protocol Ledger & \texttt{PROTOCOL.md} + \texttt{ADDENDUM} & Confirmatory vs.\ exploratory split & 10 deviations (D1--D10) logged \\
+Block 2 Factors & Open Source Asset Pricing (2026.10) & 212 U.S.\ factors, 3 screens & Exec-PIT \& Full Pub-PIT (1995--2025) \\
+Block 2 Bench & Kenneth R.\ French Data Library & FF5 + Momentum (FF6) & Causal 36m vol-target, TD \& 10:1 NMV \\
+Protocol Ledger & \texttt{PROTOCOL.md} + \texttt{ADDENDUM} & Confirmatory vs.\ exploratory split & 14 deviations (D1--D14) logged \\
 \bottomrule
 \end{tabular}}
 \end{table}
