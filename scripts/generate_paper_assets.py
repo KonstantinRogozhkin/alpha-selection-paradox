@@ -697,7 +697,7 @@ def make_fig4_prop2_vif_and_neff(
     ax.set_xticks(ks)
     ax.set_xlabel("Nominal Portfolio Size ($K$ Selected Factors)")
     ax.set_ylabel("Realized Out-of-Sample $N_{\\mathrm{eff}}^{\\mathrm{OOS}}$")
-    ax.set_title("B. Out-of-Sample Diversification Transfer (H5, Design 2B)")
+    ax.set_title("B. Out-of-Sample Diversification Transfer (Design 2B)")
     ax.legend(frameon=True, facecolor="white", framealpha=0.92, loc="upper left", fontsize=7.0)
 
     _save_fig(fig, fig_dir, "fig4_prop2_vif_and_neff")
@@ -1182,12 +1182,13 @@ def generate_latex_tables(
         [
             r"\begin{table}[htbp]",
             r"\centering",
-            r"\caption{Unbundled Block 2 Real-Market Performance (U.S.\ Equities, K=10; "
+            r"\caption{Block 2 Real-Market Performance (U.S.\ Equities, K=10; "
             r"Separating Execution-PIT Backfilled 2A/2B from Full Publication-PIT "
-            r"$\mathrm{pub\_y}<t$ 2A and 2C; Including Factorial Controls "
-            r"\texttt{Naive Pooled Res + Cluster} ($\lambda\equiv 1$) and "
-            r"\texttt{Centered Res + Cluster} ($\lambda\equiv 0$) to Isolate H5 Clustering "
-            r"from Score Calibration; Reporting Active-Only Purged PBO Excl.\ $1/N$)}",
+            r"$\mathrm{pub\_y}<t$ 2A and 2C; Including Exploratory Joint Correlation-Cap "
+            r"Controls \texttt{Naive Pooled Res + Cluster} ($\lambda\equiv 1$) and "
+            r"\texttt{Centered Res + Cluster} ($\lambda\equiv 0$) Jointly Applying "
+            r"Benchmark ($0.85$) and Pairwise ($0.65$) Caps; Reporting Active-Only "
+            r"Purged PBO Excl.\ $1/N$)}",
             r"\label{tab:block2_economic}",
             r"\tiny",
             r"\resizebox{\textwidth}{!}{%",

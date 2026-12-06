@@ -384,16 +384,16 @@ def test_block1_v3_diagnostics_json_receipt() -> None:
 
 
 def test_block2_v4_receipt_contracts() -> None:
-    """Verify v4 Block 2 JSON receipt contracts: 23 rules, unbundled clustering p-value,
-    zero full-grid DSR*>0.95 under Full Publication-PIT or NMV10@200, N=1 for 1/N, and
-    active-only PBO exceeding all-rule PBO in Design 2C.
+    """Verify v4 Block 2 JSON receipt contracts: 23 rules, exploratory joint correlation-cap
+    control p-value, zero full-grid DSR*>0.95 under Full Publication-PIT or NMV10@200,
+    N=1 for 1/N, and active-only PBO exceeding all-rule PBO in Design 2C.
     """
     b2_path = REPO_ROOT / "results/block2/block2_results.json"
     assert b2_path.exists()
     b2 = json.loads(b2_path.read_text(encoding="utf-8"))
     assert b2["provenance"]["protocol_sha256"] == FROZEN_PROTOCOL_SHA256
 
-    # 1. Unbundled VW-Force 2A clustering control beats unclustered naive pooled residual (p < 0.05)
+    # 1. Exploratory VW-Force 2A joint benchmark (0.85) + pairwise (0.65) cap vs unfiltered residual
     vw2a_k10 = b2["universes"]["vw_force"]["2A_natural_vintage"]["selector_results"]["K=10"]
     rule_names = [k for k in vw2a_k10 if k != "_tests"]
     assert len(rule_names) == 23

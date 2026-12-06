@@ -7,17 +7,17 @@
 Open-source, fully reproducible research package and manuscript (**Version 4**, December 2026) accompanying:
 
 > **Konstantin Rogozhkin**, *"The Alpha Selection Paradox: Cross-Cohort Ranking Bias and Adaptive Score Calibration in Quantitative Finance"* (December 2026).  
-> 📄 **Full Manuscript PDF (EN, 32 pp.):** [`paper/main.pdf`](paper/main.pdf) | 🇷🇺 **Русская версия PDF (RU, 33 pp.):** [`paper/main_ru.pdf`](paper/main_ru.pdf)  
+> 📄 **Full Manuscript PDF (EN, 33 pp.):** [`paper/main.pdf`](paper/main.pdf) | 🇷🇺 **Русская версия PDF (RU, 34 pp.):** [`paper/main_ru.pdf`](paper/main_ru.pdf)  
 > 🔒 **Frozen Internal Protocol:** [`PROTOCOL.md`](PROTOCOL.md) | 🧾 **Deviation Register (D1–D14) & Confirmatory/Exploratory Ledger:** [`PROTOCOL_ADDENDUM.md`](PROTOCOL_ADDENDUM.md)
 
 Every figure (`paper/figures/`), LaTeX table (`paper/tables/`), and numerical claim in the manuscript is generated programmatically from verified JSON receipts under `results/`, backed by a strict point-in-time (PIT) audit separating backfilled *Execution-PIT* from strictly post-publication *Full Publication-PIT*, 10,000-trial Monte Carlo verification, machine-epsilon scorer parity (`< 3e-16`), and automated unit & contract tests.
 
 ---
 
-## Core Scientific Findings (Version 4 — Unbundled, Publication-PIT & Referee-Audited)
+## Core Scientific Findings (Version 4 — Publication-PIT & Referee-Audited)
 
-1. **Honest Confirmatory Ledger (4 of 5 Frozen Hypotheses Failed; H5 Confirmed):**  
-   Testing the twelve frozen rules from our internal protocol ([`PROTOCOL.md`](PROTOCOL.md), unchanged SHA-256) reveals that **four of five confirmatory hypotheses fail strict bars**: `H1` clears 95% block-bootstrap CIs in only `1/5` Block 1A windows (`W4`), frozen `Proposed Full` trails `Naive Pooled` in `1A`, `1B`, and `2A`, universal `H2`/`H3` fail in aligned and large-cap regimes, and `H4` (half-sample stability) hurts ablations. By contrast, **H5 (pre-embargo correlation clustering)** is strongly confirmed: adding the unbundled factorial control `Naive Pooled Res + Cluster` ($`\lambda \equiv 1`$, $`\rho_{\max}=0.65`$) proves that **`+0.24` (`1.09 -> 1.33`, Ledoit–Wolf $`p = 0.0126`$)** of `VW-Force 2A`'s Sharpe gain stems from clustering alone rather than score calibration, lifting realized OOS $`N_{\mathrm{eff}}^{\mathrm{OOS}}`$ from `4.0 -> 6.0` (Meucci ENB `2.5 -> 3.0`) in ex-microcap `2B` and `6.1 -> 7.2` (`3.2 -> 3.5`) in `VW-Force 2B`.
+1. **Honest Confirmatory Ledger (None of the 5 Frozen Hypotheses Meet Strict Confirmatory Bars):**  
+   Testing the twelve frozen rules from our internal protocol ([`PROTOCOL.md`](PROTOCOL.md), unchanged SHA-256) reveals that **none of the five frozen confirmatory hypotheses meet their strict confirmatory criteria across designs**: `H1` clears 95% block-bootstrap CIs in only `1/5` Block 1A windows (`W4`), frozen `Proposed Full` trails `Naive Pooled` in `1A`, `1B`, and `2A` (and trails `No Cluster Cap` on Sharpe in `1A` $`K=10`$, `2A`, and `VW-Force 2B`), and universal `H2`/`H3`/`H4` fail. In an exploratory `VW-Force 2A` comparison, jointly applying benchmark (`0.85`) and pairwise (`0.65`) correlation caps (`Naive Pooled Res + Cluster`, $`\lambda \equiv 1`$) increased net Sharpe at 15 bps from `1.09` to `1.33` (nominal Ledoit–Wolf $`p = 0.0126`$). This comparison does not isolate clustering or establish support for the frozen H5 criterion, though joint correlation caps reliably lift realized OOS $`N_{\mathrm{eff}}^{\mathrm{OOS}}`$ from `4.0 -> 6.0` (Meucci ENB `2.5 -> 3.0`) in ex-microcap `2B` and `6.1 -> 7.2` (`3.2 -> 3.5`) in `VW-Force 2B`.
 
 2. **Proposition 1 — Exact Cross-Cohort Attenuation Hurdle & Top-K Dispersion Limits:**  
    Whenever within-cohort covariance $`C_W > 0`$, cohort centering strictly raises linear Pearson predictive correlation over naive pooling if and only if $`C_B < C_B^{\star} \equiv C_W(\sqrt{1 + V_{S,B}/V_{S,W}} - 1) \ge 0`$ (undefined when $`C_W \le 0`$). Blind normalization discards genuine cross-cohort skill whenever $`C_B > C_B^{\star}`$. An explicit 6-point heteroskedastic counterexample and 10,000-trial simulation (`MC1`) show that improving global Pearson $`r`$ under mean centering can still degrade Top-$`K`$ outcomes in `82.2%` of improved draws when cohort score dispersions diverge, whereas within-cohort z-scoring restores scale comparability.
