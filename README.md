@@ -4,20 +4,20 @@
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776ab.svg)](pyproject.toml)
 [![Reproducibility: Frozen Protocol + Addendum](https://img.shields.io/badge/Protocol-SHA--256%20Verified-2ca02c.svg)](PROTOCOL.md)
 
-Open-source, fully reproducible research package and manuscript (**Version 4**, December 2026) accompanying:
+Open-source, fully reproducible research package and manuscript (**Version 4.1**, December 2026) accompanying:
 
 > **Konstantin Rogozhkin**, *"The Alpha Selection Paradox: Cross-Cohort Ranking Bias and Adaptive Score Calibration in Quantitative Finance"* (December 2026).  
-> 📄 **Full Manuscript PDF (EN, 33 pp.):** [`paper/main.pdf`](paper/main.pdf) | 🇷🇺 **Русская версия PDF (RU, 34 pp.):** [`paper/main_ru.pdf`](paper/main_ru.pdf)  
-> 🔒 **Frozen Internal Protocol:** [`PROTOCOL.md`](PROTOCOL.md) | 🧾 **Deviation Register (D1–D14) & Confirmatory/Exploratory Ledger:** [`PROTOCOL_ADDENDUM.md`](PROTOCOL_ADDENDUM.md)
+> 📄 **Full Manuscript PDF (EN):** [`paper/main.pdf`](paper/main.pdf) | 🇷🇺 **Русская версия PDF (RU):** [`paper/main_ru.pdf`](paper/main_ru.pdf)
+> 🔒 **Frozen Internal Protocol:** [`PROTOCOL.md`](PROTOCOL.md) | 🧾 **Deviation Register (D1–D17) & Confirmatory/Exploratory Ledger:** [`PROTOCOL_ADDENDUM.md`](PROTOCOL_ADDENDUM.md)
 
-Every figure (`paper/figures/`), LaTeX table (`paper/tables/`), and numerical claim in the manuscript is generated programmatically from verified JSON receipts under `results/`, backed by a strict point-in-time (PIT) audit separating backfilled *Execution-PIT* from strictly post-publication *Full Publication-PIT*, 10,000-trial Monte Carlo verification, machine-epsilon scorer parity (`< 3e-16`), and automated unit & contract tests.
+The figure and English table generator reads the checked-in JSON results. Tests compare the numeric rows of Table 6 in both languages. The original protocol and empirical results remain unchanged in v4.1.
 
 ---
 
-## Core Scientific Findings (Version 4 — Publication-PIT & Referee-Audited)
+## Core Scientific Findings (Version 4.1 — Publication-PIT & Multiplicity sensitivity)
 
 1. **Honest Confirmatory Ledger (None of the 5 Frozen Hypotheses Meet Strict Confirmatory Bars):**  
-   Testing the twelve frozen rules from our internal protocol ([`PROTOCOL.md`](PROTOCOL.md), unchanged SHA-256) reveals that **none of the five frozen confirmatory hypotheses meet their strict confirmatory criteria across designs**: `H1` clears 95% block-bootstrap CIs in only `1/5` Block 1A windows (`W4`), frozen `Proposed Full` trails `Naive Pooled` in `1A`, `1B`, and `2A` (and trails `No Cluster Cap` on Sharpe in `1A` $`K=10`$, `2A`, and `VW-Force 2B`), and universal `H2`/`H3`/`H4` fail. In an exploratory `VW-Force 2A` comparison, jointly applying benchmark (`0.85`) and pairwise (`0.65`) correlation caps (`Naive Pooled Res + Cluster`, $`\lambda \equiv 1`$) increased net Sharpe at 15 bps from `1.09` to `1.33` (nominal Ledoit–Wolf $`p = 0.0126`$). This comparison does not isolate clustering or establish support for the frozen H5 criterion, though joint correlation caps reliably lift realized OOS $`N_{\mathrm{eff}}^{\mathrm{OOS}}`$ from `4.0 -> 6.0` (Meucci ENB `2.5 -> 3.0`) in ex-microcap `2B` and `6.1 -> 7.2` (`3.2 -> 3.5`) in `VW-Force 2B`.
+   No Block 1A window meets both H1 conditions. W4 has a positive interval for the gain but no reversal. W5 reverses sign but its interval includes zero. Each interval uses 2,000 draws versus 5,000 specified. The two-window threshold in v4 was retrospective. See D15–D16 for details. In an exploratory `VW-Force 2A` comparison, jointly applying benchmark (`0.85`) and pairwise (`0.65`) correlation caps (`Naive Pooled Res + Cluster`, $`\lambda \equiv 1`$) increased net Sharpe at 15 bps from `1.09` to `1.33` (nominal Ledoit–Wolf $`p = 0.0126`$). This comparison does not isolate clustering or establish support for the frozen H5 criterion, though joint correlation caps reliably lift realized OOS $`N_{\mathrm{eff}}^{\mathrm{OOS}}`$ from `4.0 -> 6.0` (Meucci ENB `2.5 -> 3.0`) in ex-microcap `2B` and `6.1 -> 7.2` (`3.2 -> 3.5`) in `VW-Force 2B`.
 
 2. **Proposition 1 — Exact Cross-Cohort Attenuation Hurdle & Top-K Dispersion Limits:**  
    Whenever within-cohort covariance $`C_W > 0`$, cohort centering strictly raises linear Pearson predictive correlation over naive pooling if and only if $`C_B < C_B^{\star} \equiv C_W(\sqrt{1 + V_{S,B}/V_{S,W}} - 1) \ge 0`$ (undefined when $`C_W \le 0`$). Blind normalization discards genuine cross-cohort skill whenever $`C_B > C_B^{\star}`$. An explicit 6-point heteroskedastic counterexample and 10,000-trial simulation (`MC1`) show that improving global Pearson $`r`$ under mean centering can still degrade Top-$`K`$ outcomes in `82.2%` of improved draws when cohort score dispersions diverge, whereas within-cohort z-scoring restores scale comparability.
@@ -28,12 +28,12 @@ Every figure (`paper/figures/`), LaTeX table (`paper/tables/`), and numerical cl
 
 4. **Proposition 3 — Temporal Demeaning, Cohort-Intercept Z-OLS, vs. DEV-Only Hierarchical EB:**  
    Within $`S_i(\lambda) = (S_i - \bar{S}_{c(i)}) + \lambda(\bar{S}_{c(i)} - \bar{S})`$, linear correlation is uniquely maximized at $`\lambda^\star = \mathrm{clip}\bigl(C_B V_{S,W}/(C_W V_{S,B}), 0, 1\bigr)`$. Removing temporal macro-regime confounding (a "second Simpson's paradox") via calendar-year cross-sectional demeaning inside Tikhonov SNR-damped `CS-Demeaned SNR (Eq. 10)` and evaluating scale-standardized long-only `Cohort-Intercept Z-OLS (Eq. 13)` exposes a clean structural boundary:
-   - In backfilled *Execution-PIT* ex-microcap `2A–2B` ($`C_B \ge 0`$, and `2B` variance-heterogeneity regime with $`V_{S,B}/V_{S,W} = 0.02\%`$), `DEV-Only Hier. EB` outperforms mean-centering shrinkage (`TD@200` SR `1.38 / 1.32`, $`\mathrm{DSR}^\ast = 0.962 / 0.952`$ vs. `CS-SNR` `1.27 / 1.26`; `EB` vs. `CS-SNR` in `2B`: $`p = 0.0429`$), while `Cohort-Intercept Z-OLS` leads `2B` (`CVT@200 = 1.41`, `TD@200 = 1.36`, $`\mathrm{DSR}^\ast = 0.972`$, LW vs. `1/N` $`p = 0.0041`$).
+   - At K=10, backfilled ex-microcap TD@200 results depend on the correction for search size. From 7,632 to 14,628 trials, Hierarchical EB falls from 0.962 to 0.936 in 2A and from 0.952 to 0.916 in 2B. Cohort Z-OLS falls from 0.972 to 0.948 in 2B. Table 6 reports both grids. These comparisons are exploratory.
    - In *Full Publication-PIT* `VW-Force 2C` (year-demeaned $`C_B = -8.03\times 10^{-4}`$, removing **653–658 unpublished factor-years**), `DEV-Only EB` allocates **62–76%** of capital to decaying pitches and trails `1/N` significantly (`SR@15bp` `0.21–0.33` vs. `0.72`; `NMV10@200` `0.00–0.01` vs. `0.58`, LW $`p = 0.0114\text{--}0.0210`$; `MC4` regret `0.377`). Calendar-year-demeaned `CS-Demeaned SNR (Eq. 10)` cuts pitch share to **42%** (`SR@15bp = 0.54`, `+0.17` over `Naive Pooled Res + Cluster` `0.37`, $`p = 0.0917`$), and `Cohort-Intercept Z-OLS` cuts pitch share to **10%**. Yet passive `1/N` (`0.72`) remains undefeated.
 
 5. **Full Publication-PIT ($`\mathrm{pub\_y} < t`$), 10:1 Novy-Marx–Velikov + Netting Costs, & Active-Only PBO:**  
-   - **Zero Active Rules Survive Full Publication-PIT or `NMV10@200`:** Under realistic 10:1 monthly-vs.-annual transaction costs scaled by causal 36m vol-targeting leverage (`1.83x–3.36x`) with 50% cross-factor netting for `1/N` (`NMV10@200`: `169–187 bps/yr` effective drag for `1/N` vs. `274–633 bps/yr` for `K=10` active selectors) **OR** in **ANY** *Full Publication-PIT* ($`\mathrm{pub\_y} < t`$) panel (`2A`, `2B`, `2C`), **zero of 23 active rules** clear full-grid $`\mathrm{DSR}^\ast > 0.95`$ ($`N = 7{,}632`$). Parameter-free `1/N` (properly evaluated at $`N=1`$, $`\mathrm{DSR}^{\ast\dagger} = 0.998\text{--}1.000`$) beats every active selector outright in Full Pub-PIT `ME>NYSE20 2A` (`0.65 / 0.57` vs. `0.56 / 0.32`), `VW-Force 2B` (`0.78 / 0.69` vs. `0.71 / 0.62`), and all four `2C` panels (`0.58 / 0.50` vs. `0.23 / 0.08`).
-   - **Active-Only Purged CSCV PBO:** Excluding the undefeated `1/N` anchor from the 23-rule CSCV matrix raises purged selector PBO in `VW-Force 2C` from `0.16 / 0.25` to **`0.44 / 0.51`**, reaching **`0.64`** in `VW-Force 2A` and **`0.87`** in `VW-Force 2B`.
+   - In eight Full Publication-PIT panels at K=10, none of the 22 active rules clears 0.95 DSR on either grid under TD@200 or NMV10@200. The 23rd rule is the equal-weight reference, evaluated at one trial. Failure to clear the hurdle does not prove that equal weights win.
+   - **Active-Only Purged CSCV PBO:** Excluding the `1/N` anchor from the 23-rule CSCV matrix raises purged selector PBO in `VW-Force 2C` from `0.16 / 0.25` to **`0.44 / 0.51`**, reaching **`0.64`** in `VW-Force 2A` and **`0.87`** in `VW-Force 2B`.
    - **Overlap Autocorrelation & Purged PBO (Block 1):** Numerai's 60-day target generates lag-1 autocorrelation $`\rho_1 = +0.788`$ (Ljung–Box $`Q_{12} = 514.0`$), inflating naive $`\sqrt{52}`$ Sharpes by **`2.49x–2.65x`** (median `2.56x` via Lo 2002 NW-12); 12-era symmetric purging lifts model PBO `0.123 -> 0.270` and selector-level PBO to **`0.544`** (`K=5`).
 
 ---
@@ -55,7 +55,7 @@ Every figure (`paper/figures/`), LaTeX table (`paper/tables/`), and numerical cl
 ```text
 alpha-selection-paradox/
 ├── PROTOCOL.md                           # Frozen internal protocol (SHA-256 verified, unmodified)
-├── PROTOCOL_ADDENDUM.md                  # Deviations D1–D14 & Confirmatory vs. Exploratory ledger
+├── PROTOCOL_ADDENDUM.md                  # Deviations D1–D17 & Confirmatory vs. Exploratory ledger
 ├── Makefile                              # End-to-end verification, fetch, run, and check targets
 ├── pyproject.toml                        # Python 3.11+ dependencies (uv / pip)
 ├── src/alpha_selection/
@@ -77,14 +77,14 @@ alpha-selection-paradox/
 │   └── audit_paper_integrity.py          # Enforces protocol SHA-256 parity, receipts, and hygiene checks
 ├── results/                              # Tracked canonical JSON receipts (Block 0, 1, 2, PIT diff, MC)
 ├── paper/
-│   ├── main.tex / main.pdf               # Complete Version 4 English manuscript + Appendix proofs
-│   ├── main_ru.tex / main_ru.pdf         # Complete Version 4 Russian translation (XeTeX / PT Serif)
+│   ├── main.tex / main.pdf               # Complete Version 4.1 English manuscript + Appendix proofs
+│   ├── main_ru.tex / main_ru.pdf         # Complete Version 4.1 Russian translation (XeTeX / PT Serif)
 │   ├── references.bib                    # 25 BibTeX references
 │   ├── figures/                          # 5 publication-grade PDF + PNG figures
 │   ├── tables/                           # 8 auto-generated English LaTeX tables (tab1, tab1b, tab2..tab7)
 │   ├── tables_ru/                        # 8 localized Russian LaTeX tables (tab1, tab1b, tab2..tab7)
 │   └── numbers_manifest.json             # Machine-readable audit manifest for every reported table/figure
-└── tests/                                # 37 automated unit, PIT-causality, MC, and v4 contract tests
+└── tests/                                # 40 automated unit, PIT-causality, MC, and v4 contract tests
 ```
 
 ---
@@ -97,7 +97,7 @@ All computations rely exclusively on freely downloadable public datasets (Numera
 # 1. Install locked Python 3.11+ environment
 uv sync --extra dev --python 3.11
 
-# 2. Run linter (ruff), all 37 automated tests, and strict integrity audit
+# 2. Run linter (ruff), all 40 automated tests, and strict integrity audit
 make check
 uv run python scripts/audit_paper_integrity.py --require-full-block1
 
@@ -126,7 +126,7 @@ python scripts/colab_run_block1_high_rho_all_windows.py --out results/block1/ful
   title  = {The Alpha Selection Paradox: Cross-Cohort Ranking Bias and Adaptive Score Calibration in Quantitative Finance},
   year   = {2026},
   month  = {December},
-  note   = {Version 4. Open reproducible package: \url{https://github.com/KonstantinRogozhkin/alpha-selection-paradox}}
+  note   = {Version 4.1. Open reproducible package: \url{https://github.com/KonstantinRogozhkin/alpha-selection-paradox}}
 }
 ```
 
