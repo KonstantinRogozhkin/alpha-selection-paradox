@@ -3,7 +3,7 @@
 \caption{Точные границы когорт, окна оценки и режим Point-in-Time по всем пяти эмпирическим дизайнам (Блок~1 Numerai v6.0 и Блок~2 акции США)}
 \label{tab:cohort_boundaries}
 \scriptsize
-\begin{tabular}{@{}p{2.3cm}p{2.9cm}p{4.6cm}p{3.4cm}l@{}}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}p{2.3cm}p{2.9cm}p{4.6cm}p{3.4cm}l@{}}
 \toprule
 Дизайн & Состав когорт & Правила окон обучения и DEV & Режим PIT / эмбарго & Горизонт OOS \\
 \midrule
@@ -17,5 +17,5 @@
 \addlinespace[2pt]
 Блок 2C (Питч/Live) & \texttt{new\_pitch\_is} vs.\ \texttt{postpub\_live} & Питч: $t{-}5 \le \mathrm{pub\_y} < t$, DEV $\le \mathrm{s\_end}$; Live: $\mathrm{pub\_y} \le t{-}6$, DEV $> \mathrm{pub\_y}$ & Полный Publication-PIT (0 утечек) & 2000--2025 (312 мес.) \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}

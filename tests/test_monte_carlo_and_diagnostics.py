@@ -66,6 +66,9 @@ def test_protocol_sha256_is_frozen_and_addendum_complete() -> None:
         "D12",
         "D13",
         "D14",
+        "D15",
+        "D16",
+        "D17",
         "naive_pooled_res_cluster",
         "causal_shrinkage_cs_snr_res",
         "causal_cohort_zols_res",
@@ -464,3 +467,66 @@ def test_block1_v4_all_windows_colab_receipt_contracts() -> None:
     assert fmc["n_weeks"] == 260
     assert "bootstrap_12w_aligned_minus_pooled_bmc" in fmc
     assert "lw_nw12_aligned_vs_pooled" in fmc
+
+
+def test_h1_reversal_and_positive_interval_are_distinct_events() -> None:
+    receipt = REPO_ROOT / "results/block1/full/block1_full_results.json"
+    windows = json.loads(receipt.read_text())["windows"]
+    reversals, positive = [], []
+    for window, data in windows.items():
+        design = data["designs"]["1A_staggered"]
+        interval = design["bootstrap_ci_simpson_bmc_within_minus_pooled"]
+        assert interval["n_boot_valid"] == 2000
+        if interval["ci_low"] > 0:
+            positive.append(window)
+        if design["simpson_dev_bmc_vs_oos_bmc"]["sign_reversal"]:
+            reversals.append(window)
+    assert positive == ["W4"]
+    assert reversals == ["W5"]
+
+
+def test_dsr_sensitivity_matches_both_manuscripts() -> None:
+    assets = _load_script_module("scripts/generate_paper_assets.py", "paper_assets")
+    receipt = REPO_ROOT / "results/block2/block2_results.json"
+    b2 = json.loads(receipt.read_text())
+    panels = b2["universes"]["liq_nyse20"]
+    pairs = []
+    for design, rule in (
+        ("2A_natural_vintage", "hier_bayes_res"),
+        ("2B_multi_lookback", "hier_bayes_res"),
+        ("2B_multi_lookback", "causal_cohort_zols_res"),
+    ):
+        rows = panels[design]["selector_results"]["K=10"]
+        td = rows[rule]["turnover_differentiated_stress"]["200bps_yr"]
+        pairs.append(assets._stress_dsr(td, passive=False))
+        with pytest.raises(ValueError):
+            assets._stress_dsr(dict(td, dsr_strict_all=td["dsr_strict"]), passive=False)
+    assert pairs == ["0.962 / 0.936", "0.952 / 0.916", "0.972 / 0.948"]
+    numeric_rows = []
+    for folder in ("tables", "tables_ru"):
+        table = REPO_ROOT / "paper" / folder / "tab6_implementation_stress.tex"
+        lines = table.read_text().splitlines()
+        numeric_rows.append([row.split(" & ")[1:] for row in lines if row.startswith("\\quad ")])
+        for pair in pairs:
+            assert any(row[6] == pair for row in numeric_rows[-1] if len(row) == 9)
+    assert numeric_rows[0] == numeric_rows[1]
+
+
+def test_publication_pit_stress_covers_22_active_rules_and_one_reference() -> None:
+    receipt = REPO_ROOT / "results/block2/block2_results.json"
+    b2 = json.loads(receipt.read_text())
+    panels = list(b2["design_2c_pitch_vs_live"].values())
+    for universe in b2["pit_pub_filtered_sensitivity"].values():
+        panels.extend(universe[key] for key in ("2A_natural_vintage", "2B_multi_lookback"))
+    assert len(panels) == 8
+    for panel in panels:
+        rows = panel["selector_results"]["K=10"]
+        active = [v for k, v in rows.items() if k not in ("equal_all", "_tests")]
+        assert "equal_all" in rows and len(active) == 22
+        for row in active:
+            for stress in (
+                row["turnover_differentiated_stress"]["200bps_yr"],
+                row["nmv10_netting_stress"]["200bps_mo"],
+            ):
+                for key in ("dsr_strict", "dsr_strict_all"):
+                    assert stress[key]["dsr"] < 0.95

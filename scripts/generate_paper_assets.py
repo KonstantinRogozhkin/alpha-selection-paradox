@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Generate publication-grade v3 vector figures and LaTeX tables strictly from JSON receipts.
+"""Generate publication-grade v4.1 vector figures and LaTeX tables strictly from JSON receipts.
 
 Strict reproducibility contract:
 - Every number in every figure and LaTeX table is read programmatically from verified JSON
   receipts under ``results/`` (zero hand-typed statistics).
-- Exports vector PDF + 300-DPI PNG figures under ``paper/figures/``, 7 LaTeX booktabs tables
+- Exports vector PDF + 300-DPI PNG figures under ``paper/figures/``, 8 LaTeX booktabs tables
   under ``paper/tables/``, and an audit manifest at ``paper/numbers_manifest.json``.
 """
 
@@ -793,6 +793,19 @@ def make_fig5_monte_carlo_and_shrinkage(
     _save_fig(fig, fig_dir, "fig5_monte_carlo_and_shrinkage")
 
 
+def _stress_dsr(row: dict[str, Any], *, passive: bool) -> str:
+    """Table 6 shows the frozen and extended trial families in that order."""
+    if passive:
+        return f"{row['dsr_n1']['dsr']:.3f}$^{{\\dagger}}$"
+    values = []
+    for key, trials in (("dsr_strict", 7632), ("dsr_strict_all", 14628)):
+        stat = row[key]
+        if stat["n_trials"] != trials or not 0 <= stat["dsr"] <= 1:
+            raise ValueError(f"Unexpected {key} receipt for N={trials}")
+        values.append(_fmt(stat["dsr"], 3))
+    return " / ".join(values)
+
+
 def generate_latex_tables(
     b0: dict[str, Any],
     b1: dict[str, Any] | None,
@@ -836,7 +849,7 @@ def generate_latex_tables(
             r"Block 2 Bench & Kenneth R.\ French Data Library & FF5 + Momentum (FF6) & "
             r"Causal 36m vol-target, TD \& 10:1 NMV \\",
             r"Protocol Ledger & \texttt{PROTOCOL.md} + \texttt{ADDENDUM} & "
-            r"Confirmatory vs.\ exploratory split & 14 deviations (D1--D14) logged \\",
+            r"Confirmatory vs.\ exploratory split & 17 entries (D1--D17) logged \\",
             r"\bottomrule",
             r"\end{tabular}}",
             r"\end{table}",
@@ -853,7 +866,7 @@ def generate_latex_tables(
             r"Across All Five Empirical Designs (Block 1 Numerai v6.0 and Block 2 U.S.\ Equities)}",
             r"\label{tab:cohort_boundaries}",
             r"\scriptsize",
-            r"\begin{tabular}{@{}p{2.3cm}p{2.9cm}p{4.6cm}p{3.4cm}l@{}}",
+            r"\resizebox{\textwidth}{!}{\begin{tabular}{@{}p{2.3cm}p{2.9cm}p{4.6cm}p{3.4cm}l@{}}",
             r"\toprule",
             r"Design & Cohort Definitions & Training / DEV Window Rules & PIT / Embargo Rule & "
             r"OOS Span \\",
@@ -880,7 +893,7 @@ def generate_latex_tables(
             r"Live: $\mathrm{pub\_y} \le t{-}6$, DEV $> \mathrm{pub\_y}$ & "
             r"Full Publication-PIT (zero unpub.\ leakage) & 2000--2025 (312m) \\",
             r"\bottomrule",
-            r"\end{tabular}",
+            r"\end{tabular}}",
             r"\end{table}",
         ]
     )
@@ -1261,12 +1274,8 @@ def generate_latex_tables(
                 lbl = f"\\textbf{{{lbl}}}"
             mshare = m.get("mean_monthly_rebal_signal_share")
             lev = m.get("mean_causal_leverage", 1.0)
-            if rule == "equal_all":
-                dsr_td_str = f"{td['200bps_yr']['dsr_n1']['dsr']:.3f}$^{{\\dagger}}$"
-                dsr_nmv_str = f"{nmv['200bps_mo']['dsr_n1']['dsr']:.3f}$^{{\\dagger}}$"
-            else:
-                dsr_td_str = _fmt(td["200bps_yr"]["dsr_strict"]["dsr"], 3)
-                dsr_nmv_str = _fmt(nmv["200bps_mo"]["dsr_strict"]["dsr"], 3)
+            dsr_td_str = _stress_dsr(td["200bps_yr"], passive=rule == "equal_all")
+            dsr_nmv_str = _stress_dsr(nmv["200bps_mo"], passive=rule == "equal_all")
             t6_rows.append(
                 f"\\quad {lbl} & {_fmt_pct(mshare, 0)} & {lev:.2f}$\\times$ & "
                 f"{_fmt(cvt['200bps_yr']['sharpe'], 2)} & "
@@ -1300,8 +1309,8 @@ def generate_latex_tables(
             r"Lev.\ $[0.5\times, 4.0\times]$): Uniform CVT@200, 3:1 Turnover-Differentiated "
             r"TD@200, and Realistic 10:1 Novy-Marx \& Velikov (2016) Leverage-Scaled Stress "
             r"With 50\% Cross-Factor Netting Credit for $1/N$ (NMV10@200 = 20/200 bp/yr; "
-            r"NMV10@300 = 30/300 bp/yr Unlevered). Full-Grid $\mathrm{DSR}^{\ast}$ Uses "
-            r"$N=7{,}632$; $^{{\dagger}}$Marks Parameter-Free $1/N$ Evaluated at $N=1$}",
+            r"NMV10@300 = 30/300 bp/yr Unlevered). Paired DSR values use the frozen "
+            r"and extended grids ($N=7{,}632 / 14{,}628$). $^{\dagger}$ Equal weights use $N=1$.}",
             r"\label{tab:impl_stress}",
             r"\tiny",
             r"\resizebox{\textwidth}{!}{%",
@@ -1633,7 +1642,7 @@ def generate_latex_tables(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate v3 paper figures and LaTeX tables.")
+    parser = argparse.ArgumentParser(description="Generate v4.1 paper figures and LaTeX tables.")
     parser.add_argument("--block0", type=Path, default=Path("results/block0_scorer_parity.json"))
     parser.add_argument("--block1-dir", type=Path, default=Path("results/block1/full"))
     parser.add_argument("--block2", type=Path, default=Path("results/block2/block2_results.json"))
@@ -1646,6 +1655,7 @@ def main() -> None:
         type=Path,
         default=Path("results/block1/full/block1_v4_all_windows_high_rho.json"),
     )
+    parser.add_argument("--tables-only", action="store_true")
     parser.add_argument("--paper-dir", type=Path, default=Path("paper"))
     args = parser.parse_args()
 
@@ -1660,16 +1670,17 @@ def main() -> None:
     fig_dir = args.paper_dir / "figures"
     tab_dir = args.paper_dir / "tables"
 
-    make_fig1_simpson_mechanism(b1, b2, fig_dir)
-    make_fig2_block1_walkforward(b1, b1d, fig_dir)
-    make_fig3_block2_real_market(b2, fig_dir)
-    make_fig4_prop2_vif_and_neff(b1, b2, fig_dir)
-    make_fig5_monte_carlo_and_shrinkage(mc, b1d, fig_dir)
+    if not args.tables_only:
+        make_fig1_simpson_mechanism(b1, b2, fig_dir)
+        make_fig2_block1_walkforward(b1, b1d, fig_dir)
+        make_fig3_block2_real_market(b2, fig_dir)
+        make_fig4_prop2_vif_and_neff(b1, b2, fig_dir)
+        make_fig5_monte_carlo_and_shrinkage(mc, b1d, fig_dir)
+        print(f"[assets] generated 5 figures -> {fig_dir}")
     manifest = generate_latex_tables(b0, b1, b1d, b1v4, b2, mc, tab_dir)
 
     manifest_path = args.paper_dir / "numbers_manifest.json"
     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False))
-    print(f"[assets] generated 5 figures -> {fig_dir}")
     print(f"[assets] generated 8 LaTeX tables -> {tab_dir}")
     print(f"[assets] wrote audit manifest -> {manifest_path}")
 
